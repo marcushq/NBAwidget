@@ -12,6 +12,9 @@ namespace NbaWidget.App;
 /// <summary>A borderless topmost window kept on top of the primary taskbar, left of the tray.</summary>
 public partial class TaskbarWindow : Window
 {
+    private static readonly Brush LightBackground = Frozen(Color.FromArgb(0xF5, 0xEE, 0xF2, 0xF8));
+    private static readonly Brush DarkBackground = Frozen(Color.FromArgb(0xF5, 0x1F, 0x1F, 0x1F));
+
     private readonly GameRotator _rotator = new();
     private readonly DispatcherTimer _placement = new() { Interval = TimeSpan.FromSeconds(1) };
     private readonly DispatcherTimer _rotation = new() { Interval = TimeSpan.FromSeconds(8) };
@@ -99,7 +102,10 @@ public partial class TaskbarWindow : Window
             return;
         }
 
-        TextElement.SetForeground(Root, TaskbarUsesLightTheme() ? Brushes.Black : Brushes.White);
+        // Opaque enough to stay readable when the taskbar buttons reach under the widget.
+        var light = TaskbarUsesLightTheme();
+        TextElement.SetForeground(Root, light ? Brushes.Black : Brushes.White);
+        Background = light ? LightBackground : DarkBackground;
         if (!IsVisible) Show();
 
         // Position in physical pixels, so monitor scaling cannot misplace the window.
@@ -107,6 +113,13 @@ public partial class TaskbarWindow : Window
         var width = (int)Math.Ceiling(Root.DesiredSize.Width * VisualTreeHelper.GetDpi(this).DpiScaleX);
         Native.SetWindowPos(_handle, Native.HWND_TOPMOST, slot.Right - width, slot.Top, width, slot.Bottom - slot.Top,
             Native.SWP_NOACTIVATE);
+    }
+
+    private static SolidColorBrush Frozen(Color color)
+    {
+        var brush = new SolidColorBrush(color);
+        brush.Freeze();
+        return brush;
     }
 
     private static bool TaskbarUsesLightTheme() =>

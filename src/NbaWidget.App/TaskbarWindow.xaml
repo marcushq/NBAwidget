@@ -5,9 +5,7 @@
         WindowStyle="None" ResizeMode="NoResize" AllowsTransparency="True"
         Topmost="True" ShowInTaskbar="False" ShowActivated="False" Focusable="False"
         WindowStartupLocation="Manual" Left="-10000" Top="-10000" Width="200" Height="40"
-        FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="13"
-        Background="#01000000">
-    <!-- The almost transparent background keeps the whole area clickable. -->
+        FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="13">
     <StackPanel x:Name="Root" Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center"
                 TextElement.Foreground="White" Typography.NumeralAlignment="Tabular">
         <TextBlock x:Name="Message" Margin="10,0" Text="NBA…" />
