@@ -21,15 +21,20 @@ jobs:
           dotnet publish src/NbaWidget.App -c Release -r win-x64 --self-contained -o publish
           -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
           -p:EnableCompressionInSingleFile=true -p:DebugType=none
-      - uses: actions/upload-artifact@v4
-        with:
-          name: NbaWidget-win-x64
-          path: publish/NbaWidget.exe
       - name: Start the widget and check its window
         shell: pwsh
         run: ./tests/smoke.ps1
+      # Uploads are a convenience: a full artifact quota must not fail the checks above.
       - uses: actions/upload-artifact@v4
         if: always()
+        continue-on-error: true
         with:
           name: screenshot
           path: screenshot.png
+          retention-days: 5
+      - uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: NbaWidget-win-x64
+          path: publish/NbaWidget.exe
+          retention-days: 5

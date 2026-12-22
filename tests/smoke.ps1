@@ -16,6 +16,7 @@ $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
 $bitmap = [System.Drawing.Bitmap]::new($screen.Width, $screen.Height)
 [System.Drawing.Graphics]::FromImage($bitmap).CopyFromScreen($screen.Location, [System.Drawing.Point]::Empty, $screen.Size)
 $bitmap.Save("$PWD/screenshot.png")
+"SHOT:" + [Convert]::ToBase64String([IO.File]::ReadAllBytes("$PWD/screenshot.png")) # TEMP
 if ($app.HasExited) { throw "Widget exited with code $($app.ExitCode)" }
 
 $bar = [RECT]::new(); $widget = [RECT]::new()
