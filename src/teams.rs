@@ -38,3 +38,8 @@ const WEST: [&str; 15] =
 pub fn is_west(abbreviation: &str) -> bool {
     WEST.contains(&abbreviation)
 }
+
+pub fn logo_url(abbreviation: &str, dark: bool) -> String {
+    let folder = if dark { "500-dark" } else { "500" };
+    format!("https://a.espncdn.com/i/teamlogos/nba/{folder}/scoreboard/{}.png", abbreviation.to_ascii_lowercase())
+}

@@ -3,7 +3,6 @@ mod games;
 mod gfx;
 mod http;
 mod logos;
-mod settings;
 mod taskbar;
 mod tray;
 mod util;

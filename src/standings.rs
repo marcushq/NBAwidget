@@ -113,6 +113,11 @@ mod tests {
         assert_eq!(lakers.team.logo.as_deref(), Some("https://a.espncdn.com/i/teamlogos/nba/500/scoreboard/lal.png"));
         assert!(standings.west.iter().all(|r| crate::teams::is_west(&r.team.abbreviation)));
         assert!(!standings.east.iter().any(|r| crate::teams::is_west(&r.team.abbreviation)));
+        for row in standings.east.iter().chain(&standings.west) {
+            for dark in [false, true] {
+                assert_eq!(row.team.logo_url(dark).unwrap(), crate::teams::logo_url(&row.team.abbreviation, dark));
+            }
+        }
         assert_eq!(standings.east[14].team.abbreviation, "MIL");
     }
 

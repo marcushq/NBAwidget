@@ -41,7 +41,11 @@ impl Drop for Font {
 pub struct Fonts {
     pub scale: f32,
     pub regular: Font,
-    pub bold: Font,
+    pub semibold: Font,
+    pub small: Font,
+    pub icon: Font,
+    pub small_icon: Font,
+    pub tiny_icon: Font,
     format: *mut GpStringFormat,
     measuring: Canvas,
 }
@@ -49,24 +53,34 @@ pub struct Fonts {
 impl Fonts {
     pub fn new(scale: f32) -> Fonts {
         unsafe {
-            let mut family = null_mut();
-            if GdipCreateFontFamilyFromName(wide("Segoe UI").as_ptr(), null_mut(), &mut family) != 0 {
-                GdipGetGenericFontFamilySansSerif(&mut family);
-            }
-            let font = |size: f32, style: i32| {
+            // The first of these that is installed; the last ones come with every supported Windows.
+            let family = |names: &[&str]| {
+                let mut family = null_mut();
+                if !names.iter().any(|name| GdipCreateFontFamilyFromName(wide(name).as_ptr(), null_mut(), &mut family) == 0) {
+                    GdipGetGenericFontFamilySansSerif(&mut family);
+                }
+                family
+            };
+            let font = |family: *mut GpFontFamily, size: f32| {
                 let mut font = null_mut();
-                GdipCreateFont(family, size * scale, style, PIXELS, &mut font);
+                GdipCreateFont(family, size * scale, 0, PIXELS, &mut font);
                 Font(font)
             };
-            let (regular, bold) = (font(13.0, 0), font(13.0, 1));
-            GdipDeleteFontFamily(family);
+            let text = family(&["Segoe UI"]);
+            let strong = family(&["Segoe UI Semibold", "Segoe UI"]);
+            let icons = family(&["Segoe Fluent Icons", "Segoe MDL2 Assets"]);
+            let (regular, small, semibold) = (font(text, 13.0), font(text, 11.5), font(strong, 13.0));
+            let (icon, small_icon, tiny_icon) = (font(icons, 16.0), font(icons, 12.0), font(icons, 10.0));
+            for family in [text, strong, icons] {
+                GdipDeleteFontFamily(family);
+            }
 
             let (mut typographic, mut format) = (null_mut(), null_mut());
             GdipStringFormatGetGenericTypographic(&mut typographic);
             GdipCloneStringFormat(typographic, &mut format);
             GdipSetStringFormatFlags(format, 0x1000 | 0x4000); // no wrap, no clip
             GdipSetStringFormatLineAlign(format, 1); // centered vertically
-            Fonts { scale, regular, bold, format, measuring: Canvas::new(1, 1) }
+            Fonts { scale, regular, semibold, small, icon, small_icon, tiny_icon, format, measuring: Canvas::new(1, 1) }
         }
     }
 
@@ -148,6 +162,21 @@ impl Image {
     }
 }
 
+unsafe fn round_path(area: RectF, radius: f32) -> *mut GpPath {
+    let (x, y, d) = (area.X, area.Y, radius * 2.0);
+    let (right, bottom) = (x + area.Width - d, y + area.Height - d);
+    let mut path = null_mut();
+    unsafe {
+        GdipCreatePath(0, &mut path);
+        GdipAddPathArc(path, x, y, d, d, 180.0, 90.0);
+        GdipAddPathArc(path, right, y, d, d, 270.0, 90.0);
+        GdipAddPathArc(path, right, bottom, d, d, 0.0, 90.0);
+        GdipAddPathArc(path, x, bottom, d, d, 90.0, 90.0);
+        GdipClosePathFigure(path);
+    }
+    path
+}
+
 /// An off-screen picture with transparency.
 pub struct Canvas {
     pub width: i32,
@@ -206,27 +235,38 @@ impl Canvas {
         unsafe { GdipDrawImageRect(self.graphics, image.0.cast(), x.round(), y.round(), width, height) };
     }
 
-    pub fn round_rect(&self, area: RectF, radius: f32, fill: u32, border: Option<u32>) {
-        let (x, y, d) = (area.X, area.Y, radius * 2.0);
-        let (right, bottom) = (x + area.Width - d, y + area.Height - d);
+    pub fn fill(&self, area: RectF, argb: u32) {
         unsafe {
-            let mut path = null_mut();
-            GdipCreatePath(0, &mut path);
-            GdipAddPathArc(path, x, y, d, d, 180.0, 90.0);
-            GdipAddPathArc(path, right, y, d, d, 270.0, 90.0);
-            GdipAddPathArc(path, right, bottom, d, d, 0.0, 90.0);
-            GdipAddPathArc(path, x, bottom, d, d, 90.0, 90.0);
-            GdipClosePathFigure(path);
+            let mut brush = null_mut();
+            GdipCreateSolidFill(argb, &mut brush);
+            GdipSetSmoothingMode(self.graphics, 3); // sharp edges
+            GdipFillRectangle(self.graphics, brush.cast(), area.X, area.Y, area.Width, area.Height);
+            GdipSetSmoothingMode(self.graphics, 4);
+            GdipDeleteBrush(brush.cast());
+        }
+    }
+
+    pub fn round_rect(&self, area: RectF, radius: f32, fill: u32, border: Option<u32>) {
+        unsafe {
+            let path = round_path(area, radius);
             let mut brush = null_mut();
             GdipCreateSolidFill(fill, &mut brush);
             GdipFillPath(self.graphics, brush.cast(), path);
             GdipDeleteBrush(brush.cast());
-            if let Some(border) = border {
-                let mut pen = null_mut();
-                GdipCreatePen1(border, 1.0, PIXELS, &mut pen);
-                GdipDrawPath(self.graphics, pen, path);
-                GdipDeletePen(pen);
-            }
+            GdipDeletePath(path);
+        }
+        if let Some(border) = border {
+            self.outline(area, radius, 1.0, border);
+        }
+    }
+
+    pub fn outline(&self, area: RectF, radius: f32, thickness: f32, argb: u32) {
+        unsafe {
+            let path = round_path(area, radius);
+            let mut pen = null_mut();
+            GdipCreatePen1(argb, thickness, PIXELS, &mut pen);
+            GdipDrawPath(self.graphics, pen, path);
+            GdipDeletePen(pen);
             GdipDeletePath(path);
         }
     }
@@ -249,6 +289,16 @@ impl Canvas {
             let origin = POINT { x: 0, y: 0 };
             let blend = BLENDFUNCTION { BlendOp: 0, BlendFlags: 0, SourceConstantAlpha: opacity, AlphaFormat: 1 };
             UpdateLayeredWindow(window, null_mut(), &position, &size, self.dc, &origin, 0, &blend, ULW_ALPHA);
+        }
+    }
+
+    /// Copies this picture to a normal window. Where it is transparent, the window's backdrop shows.
+    pub fn paint(&self, window: HWND) {
+        unsafe {
+            GdipFlush(self.graphics, 1);
+            let target = GetDC(window);
+            BitBlt(target, 0, 0, self.width, self.height, self.dc, 0, 0, SRCCOPY);
+            ReleaseDC(window, target);
         }
     }
 

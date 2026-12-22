@@ -12,6 +12,7 @@ pub struct Look {
     pub scale: f32,
     pub dark: bool,
     pub stale: bool,
+    pub hover: bool,
     pub content: Content,
 }
 
@@ -66,7 +67,7 @@ pub fn draw(look: &Look, fonts: &Fonts, logos: &Logos) -> Canvas {
     let (away, home, status) = match &look.content {
         Content::Message(text) => {
             let width = fonts.width(text, &fonts.regular) + 1.0;
-            let canvas = blank(width + 20.0 * s, look.height);
+            let canvas = blank(width + 20.0 * s, look);
             canvas.text(fonts, text, &fonts.regular, strong, rect(10.0 * s, 0.0, width, height), 0);
             return canvas;
         }
@@ -74,7 +75,7 @@ pub fn draw(look: &Look, fonts: &Fonts, logos: &Logos) -> Canvas {
     };
 
     // Minimum widths keep the text from jumping around as the numbers change.
-    let font = |side: &Side| if side.leads { &fonts.bold } else { &fonts.regular };
+    let font = |side: &Side| if side.leads { &fonts.semibold } else { &fonts.regular };
     let width = |text: &str, side: &Side, minimum: f32| (fonts.width(text, font(side)) + 1.0).max(minimum * s);
     let score = |side: &Side| side.score.map(|n| n.to_string()).unwrap_or_default();
     let (away_score, home_score) = (score(away), score(home));
@@ -90,7 +91,7 @@ pub fn draw(look: &Look, fonts: &Fonts, logos: &Logos) -> Canvas {
     let logo = (logo::WIDTH * s).round();
     let total = 10.0 * s + logo + 6.0 * s + away_name_width + away_score_width + 10.0 * s + separator_width
         + home_score_width + home_name_width + 6.0 * s + logo + 10.0 * s + status_width + 10.0 * s;
-    let canvas = blank(total, look.height);
+    let canvas = blank(total, look);
 
     let mut x = 10.0 * s;
     let image = |x: f32, side: &Side| {
@@ -119,9 +120,15 @@ pub fn draw(look: &Look, fonts: &Fonts, logos: &Logos) -> Canvas {
     canvas
 }
 
-fn blank(width: f32, height: i32) -> Canvas {
-    let canvas = Canvas::new(width.ceil() as i32, height);
+fn blank(width: f32, look: &Look) -> Canvas {
+    let canvas = Canvas::new(width.ceil() as i32, look.height);
     // Shows the taskbar through, but fully transparent pixels would let clicks fall through too.
     canvas.clear(0x0100_0000);
+    if look.hover {
+        // Like the taskbar's own buttons.
+        let (s, height) = (look.scale, look.height as f32);
+        let color = if look.dark { 0x14FF_FFFF } else { 0x80FF_FFFF };
+        canvas.round_rect(rect(2.0 * s, 4.0 * s, width - 4.0 * s, height - 8.0 * s), 4.0 * s, color, None);
+    }
     canvas
 }

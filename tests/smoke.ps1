@@ -11,7 +11,6 @@ public static class W {
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowText(IntPtr h, System.Text.StringBuilder s, int n);
   [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
-  [DllImport("user32.dll")] public static extern IntPtr GetDlgItem(IntPtr h, int id);
   [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
   [DllImport("user32.dll")] public static extern void mouse_event(uint flags, int x, int y, int data, IntPtr extra);
 }
@@ -38,10 +37,8 @@ function Click($x, $y, [switch]$right) {
   [W]::mouse_event($down, 0, 0, 0, 0); [W]::mouse_event($up, 0, 0, 0, 0)
 }
 function ClickCenter($r, [switch]$right) { Click (($r.Left + $r.Right) / 2) (($r.Top + $r.Bottom) / 2) -right:$right }
-function ClickSetting($id) { # ids from src/win/settings.rs
-  $r = Rect ([W]::GetDlgItem((Find $settings), $id))
-  Click ($r.Left + 20) (($r.Top + $r.Bottom) / 2)
-}
+# Something on the settings page, by distance from its left and top edges.
+function ClickSetting($x, $y) { $r = Rect (Find $games); Click ($r.Left + $x) ($r.Top + $y) }
 # A control of the games window, by distance from its left and bottom edges.
 function ClickControl($x, $up) { $r = Rect (Find $games); Click ($r.Left + $x) ($r.Bottom - $up) }
 # Screenshots also go to the log as base64, readable even when artifact uploads fail.
@@ -66,7 +63,7 @@ function AssertColorMatches($what) {
   }
 }
 
-$games = 'NbaWidget.Games'; $settings = 'NbaWidget.Settings'; $widget = 'NbaWidget.Taskbar'
+$games = 'NbaWidget.Games'; $widget = 'NbaWidget.Taskbar'
 $app = Start-Process publish/NbaWidget.exe -PassThru
 try {
   WaitFor 'widget appears' { Shown $widget }
@@ -86,15 +83,15 @@ try {
   $list = Rect (Find $games)
   "List:    $(Text $list)"
   if ($list.Bottom -gt $bar.Top -or $list.Top -lt 0 -or $list.Right -gt $screen.Width) { throw 'Games list is off screen or covers the taskbar' }
-  # At 100% scale: 9 px of padding, 56 per game, 74 for the controls.
-  $rows = [Math]::Floor(($list.Bottom - $list.Top - 92) / 56)
+  # At 100% scale: 8 px of padding, 56 per game less 4 for the last, 92 for the controls.
+  $rows = [Math]::Floor(($list.Bottom - $list.Top - 96) / 56)
   "Title:   $(Title $widget)"
   "Rows:    $rows"
   $playing = (Title $widget) -like '* ? *'
   if ($playing) {
     $row = [Math]::Min(2, $rows)
     $before = Title $widget
-    Click ($list.Left + 60) ($list.Top + 9 + 56 * $row - 28)
+    Click ($list.Left + 60) ($list.Top + 8 + 56 * $row - 30)
     if ($row -gt 1) { WaitFor 'clicking a game shows it on the taskbar' { (Title $widget).Substring(0, 4) -ne $before.Substring(0, 4) } }
     $pinned = (Title $widget).Substring(0, 4)
     WaitFor 'logos of all listed teams are downloaded' { @(Get-ChildItem $logoFolder -Filter '*.png' -ErrorAction Ignore).Count -ge 2 * $rows }
@@ -106,30 +103,37 @@ try {
   # Browse the days; the controls stay put at the bottom while the list changes height.
   $today = Title $games
   "Title:   $today"
-  ClickControl 26 62
+  ClickControl 24 70
   WaitFor 'left arrow shows an earlier day' { (Title $games) -ne $today -and (Title $games) -match ' trận$' }
   $earlier = Title $games
   "Title:   $earlier"
   Start-Sleep 1
   Shot 'earlier'
-  ClickControl 26 62
+  ClickControl 24 70
   WaitFor 'left arrow again goes further back' { (Title $games) -ne $earlier -and (Title $games) -match ' trận$' }
   "Title:   $(Title $games)"
-  ClickControl 285 62
+  ClickControl 306 70
   WaitFor 'back to the current day' { (Title $games) -eq $today }
-  ClickControl 178 62
+  ClickControl 152 70
   WaitFor 'right arrow shows a later day' { (Title $games) -notin $today, $earlier -and (Title $games) -match ' trận$' }
   "Title:   $(Title $games)"
   Start-Sleep 1
   Shot 'later'
-  ClickControl 148 26
+  ClickControl 144 24
   WaitFor 'standings load' { (Title $games) -eq 'Bảng xếp hạng NBA, miền Đông, 15 đội' }
-  ClickControl 148 62
+  ClickControl 144 70
   WaitFor 'western conference' { (Title $games) -eq 'Bảng xếp hạng NBA, miền Tây, 15 đội' }
   Start-Sleep 2
   Shot 'standings'
-  ClickControl 54 26
+  ClickControl 52 24
   WaitFor 'games tab returns' { (Title $games) -like 'Các trận NBA*' }
+  # The same with the keyboard, from the later day that was left open.
+  [System.Windows.Forms.SendKeys]::SendWait('{LEFT}')
+  WaitFor 'left key goes back to the current day' { (Title $games) -eq $today }
+  [System.Windows.Forms.SendKeys]::SendWait('{TAB}')
+  WaitFor 'tab key opens the standings' { (Title $games) -like 'Bảng xếp hạng NBA, miền Đông*' }
+  [System.Windows.Forms.SendKeys]::SendWait('{RIGHT}')
+  WaitFor 'right key changes the conference' { (Title $games) -like 'Bảng xếp hạng NBA, miền Tây*' }
 
   ClickCenter (Rect (Find $widget))
   WaitFor 'clicking the widget again closes the list' { -not (Shown $games) }
@@ -137,18 +141,21 @@ try {
 
   ClickCenter (Rect (Find $widget))
   WaitFor 'list reopens' { Shown $games }
-  $list = Rect (Find $games); Click ($list.Right - 40) ($list.Bottom - 25)
-  WaitFor 'settings open and the list closes' { (Shown $settings) -and -not (Shown $games) }
+  ClickControl 334 24
+  WaitFor 'settings page opens' { (Title $games) -like 'Cài đặt*' }
   Start-Sleep 1
-  ClickSetting 113 # Los Angeles Lakers
+  ClickSetting 92 184 # Los Angeles Lakers
   WaitFor 'favorite is saved' { (Test-Path $settingsFile) -and (Get-Content $settingsFile -Raw | ConvertFrom-Json).FavoriteTeams -contains 'LAL' }
-  ClickSetting 202
+  ClickSetting 180 384
   WaitFor 'startup entry is written' { (Get-ItemProperty $runKey).NbaWidget -like '*NbaWidget.exe*' }
-  ClickSetting 202
+  ClickSetting 180 384
   WaitFor 'startup entry is removed' { -not (Get-ItemProperty $runKey).PSObject.Properties['NbaWidget'] }
-  ClickSetting 201
+  ClickSetting 180 340
   WaitFor 'widget moves to the left' { (Rect (Find $widget)).Left -eq $bar.Left }
+  Start-Sleep 2 # logos
   Shot 'settings'
+  [System.Windows.Forms.SendKeys]::SendWait('{ESC}')
+  WaitFor 'escape closes the window' { -not (Shown $games) }
 
   ClickCenter (Rect (Find $widget)) -right
   Start-Sleep 1

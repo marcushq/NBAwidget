@@ -1,7 +1,7 @@
 use nbacore::game::LocalTime;
 use std::ptr::{null, null_mut};
 use windows_sys::Win32::Foundation::*;
-use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows_sys::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress, LoadLibraryExW, LOAD_LIBRARY_SEARCH_SYSTEM32};
 use windows_sys::Win32::System::Registry::*;
 use windows_sys::Win32::System::SystemInformation::GetLocalTime;
 use windows_sys::Win32::System::Time::{FileTimeToSystemTime, SystemTimeToTzSpecificLocalTime};
@@ -87,6 +87,35 @@ pub fn system_is_dark() -> bool {
         )
     };
     status != ERROR_SUCCESS || value == 0
+}
+
+/// The user's accent color in the shade Windows 11 uses for controls.
+pub fn accent(dark: bool) -> u32 {
+    // Eight colors of four bytes, from light to dark: three lighter shades, the accent itself, three darker ones.
+    let (mut palette, mut size) = ([0u8; 32], 32u32);
+    let status = unsafe {
+        RegGetValueW(HKEY_CURRENT_USER, wide(r"Software\Microsoft\Windows\CurrentVersion\Explorer\Accent").as_ptr(),
+            wide("AccentPalette").as_ptr(), RRF_RT_REG_BINARY, null_mut(), palette.as_mut_ptr().cast(), &mut size)
+    };
+    if status != ERROR_SUCCESS || size != 32 {
+        return if dark { 0xFF60_CDFF } else { 0xFF00_5FB8 };
+    }
+    let shade = if dark { 1 } else { 4 } * 4;
+    u32::from_be_bytes([0xFF, palette[shade], palette[shade + 1], palette[shade + 2]])
+}
+
+/// Lets the menu follow Windows' dark mode. Not documented, but the only way short of drawing the menu ourselves;
+/// where it is missing, the menu just stays light.
+pub fn allow_dark_menus() {
+    const SET_PREFERRED_APP_MODE: usize = 135;
+    const ALLOW_DARK: i32 = 1;
+    unsafe {
+        let library = LoadLibraryExW(wide("uxtheme.dll").as_ptr(), null_mut(), LOAD_LIBRARY_SEARCH_SYSTEM32);
+        if let Some(function) = GetProcAddress(library, SET_PREFERRED_APP_MODE as *const u8) {
+            let set_mode: unsafe extern "system" fn(i32) -> i32 = std::mem::transmute(function);
+            set_mode(ALLOW_DARK);
+        }
+    }
 }
 
 /// Start with Windows, for the current user only. The registry is the single source of truth.

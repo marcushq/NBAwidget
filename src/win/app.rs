@@ -1,7 +1,6 @@
-use super::games::{self, GamesWindow, Item, List};
+use super::games::{self, GamesWindow, Item};
 use super::gfx::{self, Fonts};
 use super::logos::Logos;
-use super::settings::{self, SettingsWindow};
 use super::tray::{self, Command, Tray};
 use super::util::*;
 use super::widget::{self, Content, Look};
@@ -21,7 +20,7 @@ use std::sync::atomic::Ordering::Relaxed;
 use std::sync::mpsc::Sender;
 use std::time::{Duration, Instant};
 use windows_sys::Win32::Foundation::*;
-use windows_sys::Win32::Graphics::Gdi::{GetSysColorBrush, COLOR_WINDOW};
+use windows_sys::Win32::Graphics::Gdi::ValidateRect;
 use windows_sys::Win32::System::Threading::CreateMutexW;
 use windows_sys::Win32::UI::Accessibility::{SetWinEventHook, HWINEVENTHOOK};
 use windows_sys::Win32::UI::Controls::WM_MOUSELEAVE;
@@ -56,9 +55,15 @@ enum Event {
     GamesClick(i32, i32),
     GamesScroll(f32),
     GamesKey(VIRTUAL_KEY),
-    SettingsClick(usize),
-    SettingsMoved(i32, i32),
-    SettingsClosed,
+    GamesPaint,
+    WidgetHover(bool),
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Page {
+    Games,
+    Standings { west: bool },
+    Settings,
 }
 
 /// A day other than the current one, being looked at in the games window.
@@ -92,13 +97,12 @@ struct App {
     today: Option<u32>,
     calendar: Vec<u32>,
     other_day: Option<OtherDay>,
-    /// The standings tab and conference; None on the games tab.
-    west: Option<bool>,
+    page: Page,
     standings: Option<Standings>,
     standings_error: bool,
     standings_requested: Option<Instant>,
     closed_by_click_away: Option<Instant>,
-    settings_window: Option<SettingsWindow>,
+    hover: bool,
 }
 
 thread_local! {
@@ -106,7 +110,6 @@ thread_local! {
     static EVENTS: RefCell<VecDeque<Event>> = const { RefCell::new(VecDeque::new()) };
     static BUSY: Cell<bool> = const { Cell::new(false) };
     static WIDGET_VISIBLE: Cell<bool> = const { Cell::new(true) };
-    static SETTINGS_WINDOW: Cell<HWND> = const { Cell::new(null_mut()) };
     static EXPLORER_STARTED: Cell<u32> = const { Cell::new(0) };
 }
 
@@ -136,7 +139,7 @@ pub fn run() {
         gfx::start();
         register_class(CLASS, Some(widget_procedure), null_mut());
         register_class(games::CLASS, Some(games_procedure), null_mut());
-        register_class(settings::CLASS, Some(settings_procedure), GetSysColorBrush(COLOR_WINDOW));
+        allow_dark_menus();
         EXPLORER_STARTED.set(RegisterWindowMessageW(wide("TaskbarCreated").as_ptr()));
 
         let window = CreateWindowExW(WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
@@ -172,12 +175,12 @@ pub fn run() {
             today: None,
             calendar: vec![],
             other_day: None,
-            west: None,
+            page: Page::Games,
             standings: None,
             standings_error: false,
             standings_requested: None,
             closed_by_click_away: None,
-            settings_window: None,
+            hover: false,
         }));
 
         // Clicking the taskbar raises it above the widget; react at once instead of waiting for the timer.
@@ -189,11 +192,6 @@ pub fn run() {
 
         let mut message = std::mem::zeroed();
         while GetMessageW(&mut message, null_mut(), 0, 0) > 0 {
-            // Lets Tab and the arrow keys move between the settings.
-            let settings = SETTINGS_WINDOW.get();
-            if !settings.is_null() && IsDialogMessageW(settings, &message) != 0 {
-                continue;
-            }
             TranslateMessage(&message);
             DispatchMessageW(&message);
         }
@@ -297,32 +295,39 @@ impl App {
                         let item = games.selected;
                         self.activate(item);
                     }
-                    VK_LEFT => self.activate(Some(if self.west.is_some() { Item::East } else { Item::Previous })),
-                    VK_RIGHT => self.activate(Some(if self.west.is_some() { Item::West } else { Item::Next })),
-                    VK_TAB => self.activate(Some(if self.west.is_some() { Item::GamesTab } else { Item::StandingsTab })),
+                    VK_LEFT | VK_RIGHT => {
+                        let right = key == VK_RIGHT;
+                        match self.page {
+                            Page::Games => self.activate(Some(if right { Item::Next } else { Item::Previous })),
+                            Page::Standings { .. } => self.activate(Some(if right { Item::West } else { Item::East })),
+                            Page::Settings => {
+                                games.select_next(if right { 1 } else { -1 });
+                                self.draw_games();
+                            }
+                        }
+                    }
+                    VK_TAB => self.activate(Some(match self.page {
+                        Page::Games => Item::StandingsTab,
+                        Page::Standings { .. } => Item::Settings,
+                        Page::Settings => Item::GamesTab,
+                    })),
                     _ => {
-                        games.select_next(if key == VK_UP { -1 } else { 1 });
+                        // The teams in the settings are in rows of six.
+                        let step = if self.page == Page::Settings { 6 } else { 1 };
+                        games.select_next(if key == VK_UP { -step } else { step });
                         self.draw_games();
                     }
                 }
             }
-            Event::SettingsClick(id) => {
-                let Some(window) = &self.settings_window else { return };
-                let mut changed = self.settings.clone();
-                if !window.clicked(id, &mut changed) {
-                    message_box(window.window, "Windows không cho đổi mục khởi động.");
-                }
-                self.apply(changed);
-            }
-            Event::SettingsMoved(x, y) => {
-                if let Some(window) = &mut self.settings_window {
-                    window.layout(Some((x, y)));
+            Event::GamesPaint => {
+                if let Some(games) = &self.games {
+                    games.paint();
                 }
             }
-            Event::SettingsClosed => {
-                SETTINGS_WINDOW.set(null_mut());
-                if let Some(window) = self.settings_window.take() {
-                    window.close();
+            Event::WidgetHover(hover) => {
+                if self.hover != hover {
+                    self.hover = hover;
+                    self.place();
                 }
             }
         }
@@ -340,10 +345,10 @@ impl App {
                 self.apply(Settings { widget_visible, ..self.settings.clone() });
             }
             Command::Settings => {
-                let settings = &self.settings;
-                let window = self.settings_window.get_or_insert_with(|| SettingsWindow::open(settings));
-                SETTINGS_WINDOW.set(window.window);
-                window.show();
+                if self.games.is_none() {
+                    self.open_games();
+                }
+                self.activate(Some(Item::Settings));
             }
             Command::Exit => unsafe { PostQuitMessage(0) },
         }
@@ -393,7 +398,7 @@ impl App {
             None => Content::Message("NBA…"),
         };
         let height = slot.bar.bottom - slot.bar.top;
-        let look = Look { height, scale: slot.scale, dark: self.dark, stale: self.error.is_some(), content };
+        let look = Look { height, scale: slot.scale, dark: self.dark, stale: self.error.is_some(), hover: self.hover, content };
         let left = |width: i32| if self.settings.side == Side::Left { slot.bar.left } else { slot.right - width };
         if self.look.as_ref() != Some(&look) {
             let canvas = widget::draw(&look, &self.fonts, &self.logos);
@@ -429,9 +434,13 @@ impl App {
         if self.closed_by_click_away.is_some_and(|at| at.elapsed() < Duration::from_millis(300)) {
             return;
         }
+        self.open_games();
+    }
+
+    fn open_games(&mut self) {
         let scale = taskbar::scale();
         self.set_scale(scale);
-        self.games = Some(GamesWindow::open(self.right_edge.unwrap_or(i32::MAX), scale));
+        self.games = Some(GamesWindow::open(self.right_edge.unwrap_or(i32::MAX), scale, system_is_dark()));
         self.draw_games();
         if let Some(games) = &self.games {
             games.show();
@@ -444,7 +453,7 @@ impl App {
         }
         // Opens on the current games next time, and holds no memory until then.
         self.other_day = None;
-        self.west = None;
+        self.page = Page::Games;
     }
 
     fn draw_games(&mut self) {
@@ -452,38 +461,48 @@ impl App {
         const LOADING: &str = "Đang tải…";
         const FAILED: &str = "Chưa tải được, sẽ tự thử lại.";
         const FAILED_ONCE: &str = "Chưa tải được. Kiểm tra mạng rồi mở lại.";
-        let (list, message, loading, title);
+        let (page, message, loading, title);
         let day = self.other_day.as_ref().map(|other| other.day).or(self.today);
         let label = day.map(days::label).unwrap_or_default();
-        if let Some(west) = self.west {
+        if self.page == Page::Settings {
+            page = games::Page::Settings {
+                favorites: &self.settings.favorite_teams,
+                on_left: self.settings.side == Side::Left,
+                autostart: autostart::is_enabled(),
+            };
+            loading = false;
+            message = "";
+            title = "Cài đặt NBA Widget".to_string();
+        } else if let Page::Standings { west } = self.page {
             let rows = self.standings.as_ref().map_or(&[][..], |s| if west { &s.west } else { &s.east });
-            list = List::Standings { rows, west };
+            page = games::Page::Standings { rows, west };
             loading = false;
             message = if self.standings_error { FAILED_ONCE } else { LOADING };
             let name = if west { "Tây" } else { "Đông" };
             title = format!("Bảng xếp hạng NBA, miền {name}, {} đội", rows.len());
         } else if let Some(other) = &self.other_day {
-            list = List::Games { games: &other.games, pinnable: false };
+            page = games::Page::Games { games: &other.games, pinnable: false };
             loading = other.loading;
             message = if other.error { FAILED_ONCE } else if loading { LOADING } else { "Không có trận nào." };
             title = if loading { format!("Các trận NBA {label}, đang tải") } else { format!("Các trận NBA {label}, {} trận", other.games.len()) };
         } else {
             let games = self.rotator.games();
-            list = List::Games { games, pinnable: true };
+            page = games::Page::Games { games, pinnable: true };
             loading = false;
             message = if self.loaded { "Hôm nay không có trận nào." } else if self.error.is_some() { FAILED } else { LOADING };
             title = format!("Các trận NBA {label}, {} trận", games.len());
         }
+        let status = if self.updated.is_empty() { String::new() } else { format!("Cập nhật {}", self.updated) };
         let can_go = |step| day.is_some_and(|day| days::neighbor(&self.calendar, day, step).is_some());
         let content = games::Content {
-            list,
+            page,
             message,
             title: &title,
             day: &label,
             can_go_back: can_go(-1),
             can_go_forward: can_go(1),
-            away_from_today: self.west.is_none() && self.other_day.is_some(),
-            status: if self.error.is_some() { "Mất kết nối" } else { &self.updated },
+            away_from_today: self.page == Page::Games && self.other_day.is_some(),
+            status: if self.error.is_some() { "Mất kết nối" } else { &status },
             loading,
             rotator: &self.rotator,
             dark: system_is_dark(),
@@ -503,36 +522,49 @@ impl App {
                 self.other_day = None;
                 self.show_from_top();
             }
-            Some(Item::GamesTab) => {
-                self.west = None;
-                self.show_from_top();
-            }
+            Some(Item::GamesTab) => self.open_page(Page::Games),
             Some(Item::StandingsTab) => {
-                if self.west.is_none() {
-                    // Starts with the favorite team's conference.
-                    self.west = Some(self.settings.favorite_teams.first().is_some_and(|team| teams::is_west(team)));
-                }
                 if self.standings_requested.is_none_or(|at| at.elapsed() > STANDINGS_AGE) {
                     self.standings_requested = Some(Instant::now());
                     self.standings_error = false;
                     self.request(Job::Standings);
                 }
-                self.show_from_top();
+                if !matches!(self.page, Page::Standings { .. }) {
+                    // Starts with the favorite team's conference.
+                    let west = self.settings.favorite_teams.first().is_some_and(|team| teams::is_west(team));
+                    self.open_page(Page::Standings { west });
+                }
             }
-            Some(Item::East) => {
-                self.west = Some(false);
-                self.show_from_top();
+            Some(Item::East) => self.open_page(Page::Standings { west: false }),
+            Some(Item::West) => self.open_page(Page::Standings { west: true }),
+            Some(Item::Settings) => self.open_page(Page::Settings),
+            Some(Item::Team(index)) => {
+                let Some((team, _)) = teams::ALL.get(index) else { return };
+                let mut settings = self.settings.clone();
+                let before = settings.favorite_teams.len();
+                settings.favorite_teams.retain(|favorite| favorite != team);
+                if settings.favorite_teams.len() == before {
+                    settings.favorite_teams.push(team.to_string());
+                }
+                self.apply(settings);
             }
-            Some(Item::West) => {
-                self.west = Some(true);
-                self.show_from_top();
+            Some(Item::SideSwitch) => {
+                let side = if self.settings.side == Side::Left { Side::Right } else { Side::Left };
+                self.apply(Settings { side, ..self.settings.clone() });
             }
-            Some(Item::Settings) => {
-                self.close_games();
-                self.command(Command::Settings);
+            Some(Item::AutostartSwitch) => {
+                if !autostart::set(!autostart::is_enabled()) {
+                    message_box(null_mut(), "Windows không cho đổi mục khởi động.");
+                }
+                self.draw_games();
             }
             None => {}
         }
+    }
+
+    fn open_page(&mut self, page: Page) {
+        self.page = page;
+        self.show_from_top();
     }
 
     fn show_from_top(&mut self) {
@@ -592,6 +624,14 @@ fn open_menu(window: HWND) {
     }
 }
 
+/// Asks for one WM_MOUSELEAVE.
+fn track_leaving(window: HWND) {
+    let mut track = TRACKMOUSEEVENT {
+        cbSize: size_of::<TRACKMOUSEEVENT>() as u32, dwFlags: TME_LEAVE, hwndTrack: window, dwHoverTime: 0,
+    };
+    unsafe { TrackMouseEvent(&mut track) };
+}
+
 unsafe extern "system" fn widget_procedure(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     match message {
         WM_TIMER => dispatch(if wparam == PLACE_TIMER { Event::PlaceTimer } else { Event::RotateTimer }),
@@ -608,6 +648,11 @@ unsafe extern "system" fn widget_procedure(window: HWND, message: u32, wparam: W
         WM_MOUSEACTIVATE => return MA_NOACTIVATE as LRESULT,
         WM_LBUTTONUP => dispatch(Event::Command(Command::Games)),
         WM_RBUTTONUP => open_menu(window),
+        WM_MOUSEMOVE => {
+            track_leaving(window);
+            dispatch(Event::WidgetHover(true));
+        }
+        WM_MOUSELEAVE => dispatch(Event::WidgetHover(false)),
         WM_MOUSEWHEEL => dispatch(Event::Step(if (wparam >> 16) as i16 > 0 { -1 } else { 1 })),
         WM_POWERBROADCAST if wparam as u32 == PBT_APMRESUMEAUTOMATIC => {
             dispatch(Event::Resumed);
@@ -621,12 +666,14 @@ unsafe extern "system" fn widget_procedure(window: HWND, message: u32, wparam: W
 
 unsafe extern "system" fn games_procedure(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     match message {
+        WM_PAINT => {
+            unsafe { ValidateRect(window, null()) };
+            dispatch(Event::GamesPaint);
+        }
+        WM_ERASEBKGND => return 1,
         WM_ACTIVATE if wparam & 0xFFFF == WA_INACTIVE as usize => dispatch(Event::GamesClosedByClickAway(window)),
         WM_MOUSEMOVE => {
-            let mut track = TRACKMOUSEEVENT {
-                cbSize: size_of::<TRACKMOUSEEVENT>() as u32, dwFlags: TME_LEAVE, hwndTrack: window, dwHoverTime: 0,
-            };
-            unsafe { TrackMouseEvent(&mut track) };
+            track_leaving(window);
             dispatch(Event::GamesPointer(Some(point(lparam))));
         }
         WM_MOUSELEAVE => dispatch(Event::GamesPointer(None)),
@@ -638,21 +685,6 @@ unsafe extern "system" fn games_procedure(window: HWND, message: u32, wparam: WP
         WM_KEYDOWN if matches!(wparam as u16, VK_ESCAPE | VK_RETURN | VK_SPACE | VK_UP | VK_DOWN | VK_LEFT | VK_RIGHT | VK_TAB) => {
             dispatch(Event::GamesKey(wparam as u16));
         }
-        _ => return unsafe { DefWindowProcW(window, message, wparam, lparam) },
-    }
-    0
-}
-
-unsafe extern "system" fn settings_procedure(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
-    match message {
-        WM_COMMAND if wparam == IDCANCEL as usize => dispatch(Event::SettingsClosed), // Esc
-        WM_COMMAND if (wparam >> 16) as u32 == BN_CLICKED => dispatch(Event::SettingsClick(wparam & 0xFFFF)),
-        WM_CTLCOLORSTATIC => return unsafe { GetSysColorBrush(COLOR_WINDOW) } as LRESULT,
-        WM_DPICHANGED => {
-            let suggested = unsafe { *(lparam as *const RECT) };
-            dispatch(Event::SettingsMoved(suggested.left, suggested.top));
-        }
-        WM_CLOSE => dispatch(Event::SettingsClosed),
         _ => return unsafe { DefWindowProcW(window, message, wparam, lparam) },
     }
     0

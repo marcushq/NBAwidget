@@ -26,7 +26,7 @@ cargo build --release --target x86_64-pc-windows-gnu    # build được cả tr
 ```
 
 - `src/*.rs`: đọc API, nhịp cập nhật, chọn trận hiển thị, cài đặt. Không phụ thuộc Windows nên test được.
-- `src/win/`: cửa sổ trên taskbar, bảng các trận, cài đặt, icon khay, mạng (WinHTTP), vẽ (GDI+).
+- `src/win/`: cửa sổ trên taskbar, bảng Fluent (trận đấu, xếp hạng, cài đặt), icon khay, mạng (WinHTTP), vẽ (GDI+).
 - `tests/smoke.ps1`, `tests/memory.ps1`: bấm thử app thật và đo RAM, chạy trên GitHub Actions. Build lỗi nếu vượt 10 MB.
 
 Dữ liệu lấy từ API không chính thức của ESPN, có thể thay đổi bất cứ lúc nào.
