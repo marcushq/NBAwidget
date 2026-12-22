@@ -36,6 +36,20 @@ public class EspnParserTests
     }
 
     [Fact]
+    public void Reads_logo_for_light_and_dark_backgrounds()
+    {
+        var home = EspnProvider.Parse(Json)[1].Home;
+        Assert.Equal("https://a.espncdn.com/i/teamlogos/nba/500/scoreboard/lal.png", home.GetLogoUrl(dark: false));
+        Assert.Equal("https://a.espncdn.com/i/teamlogos/nba/500-dark/scoreboard/lal.png", home.GetLogoUrl(dark: true));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("file:///c:/x.png")]
+    public void Missing_or_unsafe_logo_is_ignored(string? logo) =>
+        Assert.Null(ParseEdited(0, g => g["competitions"]![0]!["competitors"]![0]!["team"]!["logo"] = logo).Home.GetLogoUrl(true));
+
+    [Fact]
     public void Scheduled_game_has_no_score_and_shows_local_time()
     {
         var game = EspnProvider.Parse(Json)[3];

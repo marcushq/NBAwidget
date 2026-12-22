@@ -15,6 +15,8 @@ public static class W {
 }
 '@
 $settingsFile = "$env:APPDATA\NbaWidget\settings.json"
+$logoFolder = "$env:LOCALAPPDATA\NbaWidget\logos"
+$themeKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'
 $runKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
 $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
 
@@ -86,6 +88,10 @@ try {
     ClickElement $games $types::Button '*, *'
     WaitFor 'clicking a game pins it' { @(Elements $games $types::Button | Where-Object { $_.Current.Name -like '*Đang ghim' }).Count -eq 1 }
   }
+  if ($rows.Count -gt 0) {
+    WaitFor 'logos of all listed teams are downloaded' { @(Get-ChildItem $logoFolder -Filter '*.png' -ErrorAction Ignore).Count -ge 2 * $rows.Count }
+    Start-Sleep 1
+  }
   Shot 'games'
   ClickCenter (Rect (Find $widget))
   WaitFor 'clicking the widget again closes the list' { -not (Shown $games) }
@@ -110,6 +116,18 @@ try {
   Start-Sleep 1
   Shot 'menu'
   [System.Windows.Forms.SendKeys]::SendWait('{ESC}')
+
+  Set-ItemProperty $themeKey SystemUsesLightTheme 0
+  Start-Sleep 2 # the widget notices within a second
+  ClickCenter (Rect (Find $widget))
+  WaitFor 'list opens in dark mode' { Shown $games }
+  if ($rows.Count -gt 0) {
+    WaitFor 'dark logos are downloaded' { @(Get-ChildItem $logoFolder -Filter '*500-dark*').Count -ge 2 * $rows.Count }
+    Start-Sleep 1
+  }
+  Shot 'dark'
+  ClickCenter (Rect (Find $widget))
+  WaitFor 'list closes' { -not (Shown $games) }
 
   $form = [System.Windows.Forms.Form]@{ FormBorderStyle = 'None'; StartPosition = 'Manual'; Bounds = $screen; TopMost = $true }
   $form.Show(); $form.Activate(); [System.Windows.Forms.Application]::DoEvents()

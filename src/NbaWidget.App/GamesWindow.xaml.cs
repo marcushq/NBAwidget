@@ -10,12 +10,14 @@ namespace NbaWidget.App;
 public partial class GamesWindow : Window
 {
     private sealed record Row(
-        string Id, string Away, string Home, string AwayScore, string HomeScore, string Status, string Pin, string PinHint)
+        string Id, string Away, string Home, string AwayScore, string HomeScore, string Status, string Pin, string PinHint,
+        ImageSource? AwayLogo, ImageSource? HomeLogo)
     {
         public string Spoken => $"{Away} {AwayScore}, {Home} {HomeScore}, {Status} {Pin}";
     }
 
     private readonly GameRotator _rotator;
+    private readonly LogoCache _logos;
     private readonly nint _handle;
     private int _anchorRight;
     private long _closedByClickAway;
@@ -24,10 +26,11 @@ public partial class GamesWindow : Window
     public event Action<string>? PinToggled;
     public event Action? SettingsRequested;
 
-    public GamesWindow(GameRotator rotator)
+    public GamesWindow(GameRotator rotator, LogoCache logos)
     {
         InitializeComponent();
         _rotator = rotator;
+        _logos = logos;
         _handle = new WindowInteropHelper(this).EnsureHandle();
         var style = Native.GetWindowLongPtr(_handle, Native.GWL_EXSTYLE);
         Native.SetWindowLongPtr(_handle, Native.GWL_EXSTYLE, style | Native.WS_EX_TOOLWINDOW);
@@ -68,11 +71,13 @@ public partial class GamesWindow : Window
     public void Render(ScoreSnapshot snapshot)
     {
         string Name(Team team) => (_rotator.IsFavorite(team) ? "★ " : "") + (team.Name.Length > 0 ? team.Name : team.Abbreviation);
+        var dark = Theme.Current.IsDark;
         var rows = _rotator.Games.Select(g => new Row(
             g.Id, Name(g.Away), Name(g.Home), g.Away.Score?.ToString() ?? "", g.Home.Score?.ToString() ?? "",
             g.DisplayStatus(TimeZoneInfo.Local, DateTimeOffset.Now),
             g.Id == _rotator.PinnedId ? "Đang ghim" : "",
-            g.Id == _rotator.PinnedId ? "Bấm để bỏ ghim" : "Bấm để ghim trận này lên taskbar")).ToList();
+            g.Id == _rotator.PinnedId ? "Bấm để bỏ ghim" : "Bấm để ghim trận này lên taskbar",
+            _logos.Get(g.Away, dark), _logos.Get(g.Home, dark))).ToList();
         // Rebuilding the list drops keyboard focus and tooltips, so only do it for real changes.
         if (!rows.SequenceEqual(_rows)) Rows.ItemsSource = _rows = rows;
 

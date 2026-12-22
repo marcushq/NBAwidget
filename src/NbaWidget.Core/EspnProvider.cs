@@ -77,10 +77,12 @@ public sealed class EspnProvider(HttpClient http) : IScoreProvider
                 throw new FormatException($"Game has no {side} team.");
             var team = competitor.GetProperty("team");
             var abbreviation = Text(team, "abbreviation");
+            var logo = Text(team, "logo");
             return new Team(
                 abbreviation.Length > 0 ? abbreviation : "TBD",
                 Text(team, "displayName"),
-                hasScore ? int.Parse(competitor.GetProperty("score").GetString()!, CultureInfo.InvariantCulture) : null);
+                hasScore ? int.Parse(competitor.GetProperty("score").GetString()!, CultureInfo.InvariantCulture) : null,
+                logo.StartsWith("https://", StringComparison.Ordinal) ? logo : null);
         }
 
         return new Game(

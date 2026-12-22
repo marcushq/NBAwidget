@@ -12,6 +12,7 @@ namespace NbaWidget.App;
 public partial class TaskbarWindow : Window
 {
     private readonly GameRotator _rotator;
+    private readonly LogoCache _logos;
     private readonly DispatcherTimer _placement = new() { Interval = TimeSpan.FromSeconds(1) };
     private readonly DispatcherTimer _rotation = new() { Interval = TimeSpan.FromSeconds(8) };
     private readonly Native.WinEventProc _foregroundChanged; // held so the GC does not collect the callback
@@ -25,10 +26,11 @@ public partial class TaskbarWindow : Window
     /// <summary>Right edge in physical pixels; null while hidden.</summary>
     public int? RightEdge { get; private set; }
 
-    public TaskbarWindow(GameRotator rotator)
+    public TaskbarWindow(GameRotator rotator, LogoCache logos)
     {
         InitializeComponent();
         _rotator = rotator;
+        _logos = logos;
         _foregroundChanged = (_, _, _, _, _, _, _) => Place();
         _placement.Tick += (_, _) => Place();
         _rotation.Tick += (_, _) => { _rotator.AutoAdvance(); ShowCurrent(); };
@@ -108,6 +110,11 @@ public partial class TaskbarWindow : Window
         var theme = Theme.Current;
         TextElement.SetForeground(Root, theme.Foreground);
         Background = theme.Background;
+        if (_rotator.Current is { } game)
+        {
+            AwayLogo.Source = _logos.Get(game.Away, theme.IsDark);
+            HomeLogo.Source = _logos.Get(game.Home, theme.IsDark);
+        }
         if (!IsVisible) Show();
 
         // Position in physical pixels, so monitor scaling cannot misplace the window.

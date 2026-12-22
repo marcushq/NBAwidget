@@ -4,7 +4,12 @@ namespace NbaWidget.Core;
 
 public enum GameState { Scheduled, Live, Finished }
 
-public sealed record Team(string Abbreviation, string Name, int? Score);
+public sealed record Team(string Abbreviation, string Name, int? Score, string? LogoUrl = null)
+{
+    /// <summary>ESPN keeps a version of every logo for dark backgrounds in a parallel folder.</summary>
+    public string? GetLogoUrl(bool dark) =>
+        dark ? LogoUrl?.Replace("/teamlogos/nba/500/", "/teamlogos/nba/500-dark/") : LogoUrl;
+}
 
 public sealed record Game(
     string Id,

@@ -40,10 +40,11 @@
                 <ItemsControl x:Name="Rows" Focusable="False">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
-                            <Button Style="{StaticResource FlatButton}" Click="OnRowClick" ToolTip="{Binding PinHint}"
+                            <Button Style="{StaticResource FlatButton}" Padding="8,4" Click="OnRowClick" ToolTip="{Binding PinHint}"
                                     AutomationProperties.Name="{Binding Spoken}">
                                 <Grid>
                                     <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="30" />
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="36" />
                                         <ColumnDefinition Width="92" />
@@ -52,14 +53,18 @@
                                         <RowDefinition />
                                         <RowDefinition />
                                     </Grid.RowDefinitions>
-                                    <TextBlock Text="{Binding Away}" TextTrimming="CharacterEllipsis" />
-                                    <TextBlock Grid.Row="1" Text="{Binding Home}" TextTrimming="CharacterEllipsis" />
-                                    <TextBlock Grid.Column="1" Text="{Binding AwayScore}" TextAlignment="Right" FontWeight="SemiBold"
+                                    <Image Source="{Binding AwayLogo}" Width="22" Height="22" Margin="0,1" HorizontalAlignment="Left"
+                                           RenderOptions.BitmapScalingMode="HighQuality" />
+                                    <Image Grid.Row="1" Source="{Binding HomeLogo}" Width="22" Height="22" Margin="0,1" HorizontalAlignment="Left"
+                                           RenderOptions.BitmapScalingMode="HighQuality" />
+                                    <TextBlock VerticalAlignment="Center" Grid.Column="1" Text="{Binding Away}" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock VerticalAlignment="Center" Grid.Column="1" Grid.Row="1" Text="{Binding Home}" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock VerticalAlignment="Center" Grid.Column="2" Text="{Binding AwayScore}" TextAlignment="Right" FontWeight="SemiBold"
                                                Typography.NumeralAlignment="Tabular" />
-                                    <TextBlock Grid.Column="1" Grid.Row="1" Text="{Binding HomeScore}" TextAlignment="Right" FontWeight="SemiBold"
+                                    <TextBlock VerticalAlignment="Center" Grid.Column="2" Grid.Row="1" Text="{Binding HomeScore}" TextAlignment="Right" FontWeight="SemiBold"
                                                Typography.NumeralAlignment="Tabular" />
-                                    <TextBlock Grid.Column="2" Text="{Binding Status}" TextAlignment="Right" TextTrimming="CharacterEllipsis" />
-                                    <TextBlock Grid.Column="2" Grid.Row="1" Text="{Binding Pin}" TextAlignment="Right" Opacity="0.75" />
+                                    <TextBlock VerticalAlignment="Center" Grid.Column="3" Text="{Binding Status}" TextAlignment="Right" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock VerticalAlignment="Center" Grid.Column="3" Grid.Row="1" Text="{Binding Pin}" TextAlignment="Right" Opacity="0.75" />
                                 </Grid>
                             </Button>
                         </DataTemplate>

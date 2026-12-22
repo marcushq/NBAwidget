@@ -13,6 +13,8 @@ File chưa ký số nên SmartScreen có thể cảnh báo.
 - Cài đặt: đội yêu thích, vị trí trái/phải trên taskbar, chạy cùng Windows. Lưu tại `%AppData%\NbaWidget\settings.json`.
 - Chữ mờ đi nghĩa là đang mất kết nối và tỉ số có thể đã cũ.
 
+Logo đội được tải từ ESPN một lần rồi lưu ở `%LocalAppData%\NbaWidget\logos`.
+
 ## Phát triển
 
 Cần .NET 10 SDK.

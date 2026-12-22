@@ -35,9 +35,13 @@ public partial class App : Application
         try { Autostart.RefreshPath(); }
         catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException) { }
 
-        _polling = new PollingService(new EspnProvider(EspnProvider.CreateHttpClient()));
-        _widget = new TaskbarWindow(_rotator);
-        _gamesWindow = new GamesWindow(_rotator);
+        var http = EspnProvider.CreateHttpClient();
+        var logos = new LogoCache(http, Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NbaWidget", "logos"));
+        logos.Loaded += RenderAll;
+        _polling = new PollingService(new EspnProvider(http));
+        _widget = new TaskbarWindow(_rotator, logos);
+        _gamesWindow = new GamesWindow(_rotator, logos);
         _tray = new TrayIcon(_settings.WidgetVisible);
 
         _tray.GamesRequested += ToggleGames;
