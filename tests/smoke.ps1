@@ -151,6 +151,10 @@ try {
   $form.Close(); [System.Windows.Forms.Application]::DoEvents()
   WaitFor 'widget returns afterwards' { Shown $widget }
 
+  $used = (Get-CimInstance Win32_PerfFormattedData_PerfProc_Process -Filter "IDProcess = $($app.Id)").WorkingSetPrivate / 1MB
+  "MEMORY after using everything: $([Math]::Round($used, 1)) MB"
+  if ($used -gt 10) { throw 'Uses more than 10 MB' }
+
   Stop-Process -Id $app.Id; $app.WaitForExit()
   $app = Start-Process publish/NbaWidget.exe -PassThru
   WaitFor 'settings survive a restart' { (Shown $widget) -and (Rect (Find $widget)).Left -eq $bar.Left }
