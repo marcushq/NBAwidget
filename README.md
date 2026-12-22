@@ -4,7 +4,7 @@ Tỉ số NBA trực tiếp trên taskbar Windows 10/11.
 
 ## Dùng thử
 
-Tải `NbaWidget-win-x64` từ lần chạy mới nhất trong tab **Actions**, giải nén rồi chạy `NbaWidget.exe` (không cần cài .NET).
+Tải `NbaWidget-win-x64` từ lần chạy mới nhất trong tab **Actions**, giải nén rồi chạy `NbaWidget.exe` (không cần cài gì thêm).
 File chưa ký số nên SmartScreen có thể cảnh báo.
 
 - Bấm trái (widget hoặc icon khay): mở bảng tất cả các trận. Bấm vào một trận để ghim hoặc bỏ ghim.
@@ -17,16 +17,16 @@ Logo đội được tải từ ESPN một lần rồi lưu ở `%LocalAppData%\
 
 ## Phát triển
 
-Cần .NET 10 SDK.
+Viết bằng Rust, gọi thẳng Win32: không runtime, không thư viện giao diện. File `.exe` chỉ dùng DLL có sẵn của Windows.
 
 ```bash
-dotnet run --project src/NbaWidget.App   # widget, chỉ chạy trên Windows
-dotnet run --project src/NbaWidget.Cli   # in tỉ số ra console, chạy ở đâu cũng được
-dotnet test
+cargo test --lib                                        # chạy ở đâu cũng được
+cargo build --release --target x86_64-pc-windows-gnu    # build được cả trên Windows lẫn Linux (cần mingw-w64)
 ```
 
-- `NbaWidget.Core`: đọc API, nhịp cập nhật, chọn trận hiển thị.
-- `NbaWidget.App`: cửa sổ trên taskbar và icon khay.
+- `src/*.rs`: đọc API, nhịp cập nhật, chọn trận hiển thị, cài đặt. Không phụ thuộc Windows nên test được.
+- `src/win/`: cửa sổ trên taskbar, bảng các trận, cài đặt, icon khay, mạng (WinHTTP), vẽ (GDI+).
+- `tests/smoke.ps1`, `tests/memory.ps1`: bấm thử app thật và đo RAM, chạy trên GitHub Actions. Build lỗi nếu vượt 10 MB.
 
 Dữ liệu lấy từ API không chính thức của ESPN, có thể thay đổi bất cứ lúc nào.
 

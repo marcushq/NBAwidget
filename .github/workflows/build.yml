@@ -7,27 +7,25 @@ on:
 permissions:
   contents: read
 
+env:
+  TARGET: x86_64-pc-windows-gnu
+
 jobs:
   windows:
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: 10.0.x
-      - run: dotnet test tests/NbaWidget.Tests -c Release
-      - run: >
-          dotnet publish src/NbaWidget.App -c Release -r win-x64 --self-contained -o publish
-          -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
-          -p:DebugType=none
-      - name: Start the widget and check its window
+      - run: rustup target add $env:TARGET
+      - run: cargo test --lib --locked
+      - run: cargo build --release --locked --target $env:TARGET
+      - run: mkdir publish; cp target/$env:TARGET/release/NbaWidget.exe publish/
+      - name: Click through the widget
         shell: pwsh
         run: ./tests/smoke.ps1
-      # Single-file compression is off on purpose: it unpacks every library into memory (117 MB instead of 26).
       - name: Check memory use
         shell: pwsh
-        run: ./tests/memory.ps1 -LimitMB 50
+        run: ./tests/memory.ps1 -LimitMB 10
       # Uploads are a convenience: a full artifact quota must not fail the checks above.
       - uses: actions/upload-artifact@v4
         if: always()

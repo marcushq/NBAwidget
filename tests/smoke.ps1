@@ -9,6 +9,7 @@ public struct RECT { public int Left, Top, Right, Bottom; }
 public static class W {
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string c, string t);
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowText(IntPtr h, System.Text.StringBuilder s, int n);
   [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
   [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
   [DllImport("user32.dll")] public static extern void mouse_event(uint flags, int x, int y, int data, IntPtr extra);
@@ -20,8 +21,9 @@ $themeKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'
 $runKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
 $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
 
-function Find($title) { [W]::FindWindow([NullString]::Value, $title) }
+function Find($class) { [W]::FindWindow($class, [NullString]::Value) }
 function Shown($title) { $h = Find $title; $h -ne 0 -and [W]::IsWindowVisible($h) }
+function Title($class) { $s = [System.Text.StringBuilder]::new(200); [void][W]::GetWindowText((Find $class), $s, 200); "$s" }
 function Rect($handle) { $r = [RECT]::new(); [void][W]::GetWindowRect($handle, [ref]$r); $r }
 function Text($r) { "$($r.Left),$($r.Top) - $($r.Right),$($r.Bottom)" }
 function WaitFor($what, [scriptblock]$condition) {
@@ -75,7 +77,7 @@ function AssertColorMatches($what) {
   }
 }
 
-$games = 'Các trận NBA'; $settings = 'Cài đặt NBA Widget'; $widget = 'NBA Widget'
+$games = 'NbaWidget.Games'; $settings = 'NbaWidget.Settings'; $widget = 'NbaWidget.Taskbar'
 $types = [Windows.Automation.ControlType]
 $app = Start-Process publish/NbaWidget.exe -PassThru
 try {
@@ -96,15 +98,21 @@ try {
   $list = Rect (Find $games)
   "List:    $(Text $list)"
   if ($list.Bottom -gt $bar.Top -or $list.Top -lt 0 -or $list.Right -gt $screen.Width) { throw 'Games list is off screen or covers the taskbar' }
-  $rows = @(Elements $games $types::Button | Where-Object { $_.Current.Name -like '*, *' })
-  "Rows:    $($rows.Count)"
-  if ($rows.Count -gt 0) {
-    ClickElement $games $types::Button '*, *'
-    WaitFor 'clicking a game pins it' { @(Elements $games $types::Button | Where-Object { $_.Current.Name -like '*Đang ghim' }).Count -eq 1 }
-  }
-  if ($rows.Count -gt 0) {
-    WaitFor 'logos of all listed teams are downloaded' { @(Get-ChildItem $logoFolder -Filter '*.png' -ErrorAction Ignore).Count -ge 2 * $rows.Count }
-    Start-Sleep 1
+  # At 100% scale: 9 px of padding, 56 per game, 36 for the footer.
+  $rows = [Math]::Floor(($list.Bottom - $list.Top - 54) / 56)
+  "Title:   $(Title $widget)"
+  "Rows:    $rows"
+  $playing = (Title $widget) -like '* ? *'
+  if ($playing) {
+    $row = [Math]::Min(2, $rows)
+    $before = Title $widget
+    Click ($list.Left + 60) ($list.Top + 9 + 56 * $row - 28)
+    if ($row -gt 1) { WaitFor 'clicking a game shows it on the taskbar' { (Title $widget).Substring(0, 4) -ne $before.Substring(0, 4) } }
+    $pinned = (Title $widget).Substring(0, 4)
+    WaitFor 'logos of all listed teams are downloaded' { @(Get-ChildItem $logoFolder -Filter '*.png' -ErrorAction Ignore).Count -ge 2 * $rows }
+    Start-Sleep 9 # one turn of the rotation
+    if ((Title $widget).Substring(0, 4) -ne $pinned) { throw 'The pinned game was rotated away' }
+    'OK: pinned game stays'
   }
   Shot 'games'
   ClickCenter (Rect (Find $widget))
@@ -113,7 +121,7 @@ try {
 
   ClickCenter (Rect (Find $widget))
   WaitFor 'list reopens' { Shown $games }
-  ClickElement $games $types::Button 'Cài đặt*'
+  $list = Rect (Find $games); Click ($list.Right - 40) ($list.Bottom - 25)
   WaitFor 'settings open and the list closes' { (Shown $settings) -and -not (Shown $games) }
   Start-Sleep 1
   ClickElement $settings $types::CheckBox 'Los Angeles Lakers'
@@ -142,8 +150,8 @@ try {
   AssertColorMatches 'dark'
   ClickCenter (Rect (Find $widget))
   WaitFor 'list opens in dark mode' { Shown $games }
-  if ($rows.Count -gt 0) {
-    WaitFor 'dark logos are downloaded' { @(Get-ChildItem $logoFolder -Filter '*500-dark*').Count -ge 2 * $rows.Count }
+  if ($playing) {
+    WaitFor 'dark logos are downloaded' { @(Get-ChildItem $logoFolder -Filter '*500-dark*').Count -ge 2 * $rows }
     Start-Sleep 1
   }
   Shot 'dark'
