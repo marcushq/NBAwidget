@@ -228,7 +228,8 @@ impl GamesWindow {
             _ => Canvas::new(width, height),
         };
         let colors = Colors::new(content.dark);
-        canvas.clear(if self.acrylic { 0 } else { colors.background });
+        // Over the blur, a tint keeps text readable on any wallpaper, also when Windows shows plain gray instead.
+        canvas.clear(if self.acrylic { colors.background & 0x00FF_FFFF | 0x9900_0000 } else { colors.background });
         let mut pen = Pen { canvas: &canvas, fonts, logos, s, dark: content.dark, colors, hits: &mut self.hits, selected: self.selected };
 
         canvas.clip(Some(pen.area(0.0, PADDING, WIDTH, self.page_height)));
