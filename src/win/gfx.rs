@@ -41,7 +41,6 @@ pub struct Fonts {
     pub scale: f32,
     pub regular: Font,
     pub bold: Font,
-    pub small: Font,
     format: *mut GpStringFormat,
     measuring: Canvas,
 }
@@ -58,7 +57,7 @@ impl Fonts {
                 GdipCreateFont(family, size * scale, style, PIXELS, &mut font);
                 Font(font)
             };
-            let (regular, bold, small) = (font(13.0, 0), font(13.0, 1), font(12.0, 0));
+            let (regular, bold) = (font(13.0, 0), font(13.0, 1));
             GdipDeleteFontFamily(family);
 
             let (mut typographic, mut format) = (null_mut(), null_mut());
@@ -66,7 +65,7 @@ impl Fonts {
             GdipCloneStringFormat(typographic, &mut format);
             GdipSetStringFormatFlags(format, 0x1000 | 0x4000); // no wrap, no clip
             GdipSetStringFormatLineAlign(format, 1); // centered vertically
-            Fonts { scale, regular, bold, small, format, measuring: Canvas::new(1, 1) }
+            Fonts { scale, regular, bold, format, measuring: Canvas::new(1, 1) }
         }
     }
 
@@ -166,7 +165,7 @@ impl Canvas {
         unsafe { GdipGraphicsClear(self.graphics, argb) };
     }
 
-    /// `align`: 0 left, 2 right. Text that does not fit ends with an ellipsis.
+    /// `align`: 0 left, 1 center, 2 right. Text that does not fit ends with an ellipsis.
     pub fn text(&self, fonts: &Fonts, text: &str, font: &Font, argb: u32, area: RectF, align: i32) {
         let text: Vec<u16> = text.encode_utf16().collect();
         unsafe {

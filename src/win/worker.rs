@@ -1,20 +1,31 @@
 //! The one background thread. It does all network requests, so the taskbar never waits for them.
 
-use super::app::{WM_APP_LOGO, WM_APP_SCORES};
+use super::app::{WM_APP_DAY, WM_APP_LOGO, WM_APP_SCORES, WM_APP_STANDINGS};
 use super::http::Client;
-use nbacore::{espn, game::Game, schedule};
+use super::util::unix_now;
+use nbacore::espn::{self, Scoreboard};
+use nbacore::schedule;
+use nbacore::standings::{self, Standings};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 use windows_sys::Win32::Foundation::HWND;
 use windows_sys::Win32::UI::WindowsAndMessaging::PostMessageW;
 
 pub enum Job {
     Refresh,
+    Day(u32),
+    Standings,
     Logo { url: String, file: PathBuf },
 }
 
-pub type Scores = Result<Vec<Game>, String>;
+pub type Scores = Result<Scoreboard, String>;
+pub type Day = (u32, Scores);
+pub type StandingsResult = Result<Standings, String>;
+
+/// The day on screen. Requests for days that were only clicked past are skipped.
+pub static WANTED_DAY: AtomicU32 = AtomicU32::new(0);
 
 pub fn start(window: HWND) -> Sender<Job> {
     let (sender, receiver) = std::sync::mpsc::channel();
@@ -50,15 +61,15 @@ fn run(window: HWND, jobs: Receiver<Job>) {
             client = Client::new();
         }
         let get = |url: &str| client.as_ref().map_err(Clone::clone)?.get(url);
+        let changed = || "ESPN đã đổi định dạng".to_string();
+        let scoreboard = |url: &str| -> Scores { espn::parse(&get(url)?).ok_or_else(changed) };
         match job {
             Job::Refresh => {
-                let scores: Scores =
-                    get(espn::URL).and_then(|body| espn::parse(&body).ok_or_else(|| "ESPN đã đổi định dạng".into()));
+                let scores = scoreboard(espn::URL);
                 let wait = match &scores {
-                    Ok(games) => {
+                    Ok(board) => {
                         failures = 0;
-                        let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64);
-                        schedule::after_success(games, now)
+                        schedule::after_success(&board.games, unix_now())
                     }
                     Err(_) => {
                         failures += 1;
@@ -67,6 +78,15 @@ fn run(window: HWND, jobs: Receiver<Job>) {
                 };
                 due = Instant::now() + Duration::from_secs(wait);
                 post(window, WM_APP_SCORES, scores);
+            }
+            Job::Day(day) => {
+                if WANTED_DAY.load(Relaxed) == day {
+                    post::<Day>(window, WM_APP_DAY, (day, scoreboard(&espn::day_url(day))));
+                }
+            }
+            Job::Standings => {
+                let result = get(standings::URL).and_then(|body| standings::parse(&body).ok_or_else(changed));
+                post::<StandingsResult>(window, WM_APP_STANDINGS, result);
             }
             Job::Logo { url, file } => {
                 // Logos are decoration: on failure the names are enough, and the window asks again later.

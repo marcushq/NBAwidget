@@ -1,5 +1,6 @@
 //! ESPN's public but undocumented scoreboard feed.
 
+use crate::days;
 use crate::game::{Game, State, Team};
 use serde::Deserialize;
 use serde_json::value::RawValue;
@@ -8,11 +9,40 @@ use std::borrow::Cow;
 /// No "dates" parameter: ESPN picks the current NBA day, which is not the user's local date.
 pub const URL: &str = "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard";
 
+pub fn day_url(day: u32) -> String {
+    format!("{URL}?dates={day}")
+}
+
+#[derive(Debug, Default, PartialEq)]
+pub struct Scoreboard {
+    pub games: Vec<Game>,
+    /// The current NBA day. ESPN leaves it out when asked for a specific day.
+    pub day: Option<u32>,
+    /// The season's days with games.
+    pub calendar: Vec<u32>,
+}
+
 // The feed is about 200 KB. Only the fields below are ever copied out of it.
 #[derive(Deserialize)]
 struct Feed<'a> {
     #[serde(borrow)]
     events: Vec<&'a RawValue>,
+    #[serde(borrow)]
+    day: Option<&'a RawValue>,
+    #[serde(borrow, default)]
+    leagues: Vec<League<'a>>,
+}
+
+#[derive(Deserialize)]
+struct League<'a> {
+    #[serde(borrow, default)]
+    calendar: Vec<&'a RawValue>,
+}
+
+#[derive(Deserialize)]
+struct Day<'a> {
+    #[serde(borrow)]
+    date: Cow<'a, str>,
 }
 
 #[derive(Deserialize)]
@@ -77,11 +107,18 @@ struct TeamInfo<'a> {
 }
 
 /// None when the response is not in the expected format.
-pub fn parse(json: &[u8]) -> Option<Vec<Game>> {
+pub fn parse(json: &[u8]) -> Option<Scoreboard> {
     let feed: Feed = serde_json::from_slice(json).ok()?;
     // One odd game should not hide the others.
     let games: Vec<Game> = feed.events.iter().filter_map(|event| parse_game(event.get())).collect();
-    if games.is_empty() && !feed.events.is_empty() { None } else { Some(games) }
+    if games.is_empty() && !feed.events.is_empty() {
+        return None;
+    }
+    // Without these two the scores still work, only browsing by day does not.
+    let day = feed.day.and_then(|day| serde_json::from_str::<Day>(day.get()).ok()).and_then(|day| days::parse(&day.date));
+    let calendar = feed.leagues.iter().flat_map(|league| &league.calendar)
+        .filter_map(|date| days::parse(&serde_json::from_str::<Cow<str>>(date.get()).ok()?)).collect();
+    Some(Scoreboard { games, day, calendar })
 }
 
 fn parse_game(json: &str) -> Option<Game> {
@@ -159,13 +196,13 @@ mod tests {
     const JSON: &str = include_str!("../tests/fixtures/espn-scoreboard.json");
 
     fn games() -> Vec<Game> {
-        parse(JSON.as_bytes()).unwrap()
+        parse(JSON.as_bytes()).unwrap().games
     }
 
     fn edited(index: usize, edit: impl FnOnce(&mut Value)) -> Game {
         let mut root: Value = serde_json::from_str(JSON).unwrap();
         edit(&mut root["events"][index]);
-        parse(root.to_string().as_bytes()).unwrap().swap_remove(index)
+        parse(root.to_string().as_bytes()).unwrap().games.swap_remove(index)
     }
 
     #[test]
@@ -266,11 +303,21 @@ mod tests {
     }
 
     #[test]
+    fn days_with_games() {
+        let board = parse(JSON.as_bytes()).unwrap();
+        assert_eq!(board.day, Some(20261221));
+        assert!(board.calendar.contains(&20261223) && !board.calendar.contains(&20261224));
+        let odd = parse(br#"{"events":[],"day":null,"leagues":[{"calendar":[{"a":1},"x","2026-12-25T08:00Z"]}]}"#).unwrap();
+        assert_eq!((odd.day, odd.calendar), (None, vec![20261225]));
+        assert_eq!(day_url(20261225), format!("{URL}?dates=20261225"));
+    }
+
+    #[test]
     fn broken_input() {
         let mut root: Value = serde_json::from_str(JSON).unwrap();
         root["events"][0].as_object_mut().unwrap().remove("status");
-        assert_eq!(parse(root.to_string().as_bytes()).unwrap().len(), 3);
-        assert_eq!(parse(br#"{"events":[]}"#), Some(vec![]));
+        assert_eq!(parse(root.to_string().as_bytes()).unwrap().games.len(), 3);
+        assert_eq!(parse(br#"{"events":[]}"#), Some(Scoreboard::default()));
         for bad in ["", "{}", "[]", "<html>", r#"{"events":[{}]}"#, r#"{"events":3}"#] {
             assert_eq!(parse(bad.as_bytes()), None, "{bad}");
         }

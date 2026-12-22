@@ -8,6 +8,7 @@ Tải `NbaWidget-win-x64` từ lần chạy mới nhất trong tab **Actions**, 
 File chưa ký số nên SmartScreen có thể cảnh báo.
 
 - Bấm trái (widget hoặc icon khay): mở bảng tất cả các trận. Bấm vào một trận để ghim hoặc bỏ ghim.
+- Trong bảng: ◀ ▶ xem các ngày trước, sau (ngày theo lịch Mỹ); tab Xếp hạng xem thứ hạng hai miền. Dùng được cả phím mũi tên và Tab.
 - Lăn chuột: đổi trận. Widget tự chuyển sau 8 giây, ưu tiên trận đã ghim, đội yêu thích, rồi trận đang đấu.
 - Bấm phải: menu ẩn/hiện, làm mới, cài đặt, thoát.
 - Cài đặt: đội yêu thích, vị trí trái/phải trên taskbar, chạy cùng Windows. Lưu tại `%AppData%\NbaWidget\settings.json`.

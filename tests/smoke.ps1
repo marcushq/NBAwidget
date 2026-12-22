@@ -42,6 +42,8 @@ function ClickSetting($id) { # ids from src/win/settings.rs
   $r = Rect ([W]::GetDlgItem((Find $settings), $id))
   Click ($r.Left + 20) (($r.Top + $r.Bottom) / 2)
 }
+# A control of the games window, by distance from its left and bottom edges.
+function ClickControl($x, $up) { $r = Rect (Find $games); Click ($r.Left + $x) ($r.Bottom - $up) }
 # Screenshots also go to the log as base64, readable even when artifact uploads fail.
 function Shot($name) {
   $bitmap = [System.Drawing.Bitmap]::new($screen.Width, $screen.Height)
@@ -84,8 +86,8 @@ try {
   $list = Rect (Find $games)
   "List:    $(Text $list)"
   if ($list.Bottom -gt $bar.Top -or $list.Top -lt 0 -or $list.Right -gt $screen.Width) { throw 'Games list is off screen or covers the taskbar' }
-  # At 100% scale: 9 px of padding, 56 per game, 36 for the footer.
-  $rows = [Math]::Floor(($list.Bottom - $list.Top - 54) / 56)
+  # At 100% scale: 9 px of padding, 56 per game, 74 for the controls.
+  $rows = [Math]::Floor(($list.Bottom - $list.Top - 92) / 56)
   "Title:   $(Title $widget)"
   "Rows:    $rows"
   $playing = (Title $widget) -like '* ? *'
@@ -101,6 +103,34 @@ try {
     'OK: pinned game stays'
   }
   Shot 'games'
+  # Browse the days; the controls stay put at the bottom while the list changes height.
+  $today = Title $games
+  "Title:   $today"
+  ClickControl 26 62
+  WaitFor 'left arrow shows an earlier day' { (Title $games) -ne $today -and (Title $games) -match ' trận$' }
+  $earlier = Title $games
+  "Title:   $earlier"
+  Start-Sleep 1
+  Shot 'earlier'
+  ClickControl 26 62
+  WaitFor 'left arrow again goes further back' { (Title $games) -ne $earlier -and (Title $games) -match ' trận$' }
+  "Title:   $(Title $games)"
+  ClickControl 285 62
+  WaitFor 'back to the current day' { (Title $games) -eq $today }
+  ClickControl 178 62
+  WaitFor 'right arrow shows a later day' { (Title $games) -notin $today, $earlier -and (Title $games) -match ' trận$' }
+  "Title:   $(Title $games)"
+  Start-Sleep 1
+  Shot 'later'
+  ClickControl 148 26
+  WaitFor 'standings load' { (Title $games) -eq 'Bảng xếp hạng NBA, miền Đông, 15 đội' }
+  ClickControl 148 62
+  WaitFor 'western conference' { (Title $games) -eq 'Bảng xếp hạng NBA, miền Tây, 15 đội' }
+  Start-Sleep 2
+  Shot 'standings'
+  ClickControl 54 26
+  WaitFor 'games tab returns' { (Title $games) -like 'Các trận NBA*' }
+
   ClickCenter (Rect (Find $widget))
   WaitFor 'clicking the widget again closes the list' { -not (Shown $games) }
   Start-Sleep -Milliseconds 500 # clicks within 300 ms of closing are ignored on purpose

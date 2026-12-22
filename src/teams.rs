@@ -31,3 +31,10 @@ pub const ALL: [(&str, &str); 30] = [
     ("UTAH", "Utah Jazz"),
     ("WSH", "Washington Wizards"),
 ];
+
+const WEST: [&str; 15] =
+    ["DAL", "DEN", "GS", "HOU", "LAC", "LAL", "MEM", "MIN", "NO", "OKC", "PHX", "POR", "SA", "SAC", "UTAH"];
+
+pub fn is_west(abbreviation: &str) -> bool {
+    WEST.contains(&abbreviation)
+}

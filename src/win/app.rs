@@ -1,19 +1,23 @@
-use super::games::{self, GamesWindow, Item};
+use super::games::{self, GamesWindow, Item, List};
 use super::gfx::{self, Fonts};
 use super::logos::Logos;
 use super::settings::{self, SettingsWindow};
 use super::tray::{self, Command, Tray};
 use super::util::*;
 use super::widget::{self, Content, Look};
-use super::worker::{self, Job, Scores};
+use super::worker::{self, Day, Job, Scores, StandingsResult, WANTED_DAY};
 use super::taskbar;
-use nbacore::game::State;
+use nbacore::days;
+use nbacore::game::{Game, State};
 use nbacore::rotator::Rotator;
 use nbacore::settings::{Settings, Side};
+use nbacore::standings::Standings;
+use nbacore::teams;
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::ptr::{null, null_mut};
+use std::sync::atomic::Ordering::Relaxed;
 use std::sync::mpsc::Sender;
 use std::time::{Duration, Instant};
 use windows_sys::Win32::Foundation::*;
@@ -27,10 +31,13 @@ use windows_sys::Win32::UI::WindowsAndMessaging::*;
 pub const WM_APP_SCORES: u32 = WM_APP + 1;
 pub const WM_APP_LOGO: u32 = WM_APP + 2;
 pub const WM_APP_TRAY: u32 = WM_APP + 3;
+pub const WM_APP_DAY: u32 = WM_APP + 4;
+pub const WM_APP_STANDINGS: u32 = WM_APP + 5;
 const CLASS: &str = "NbaWidget.Taskbar";
 const PLACE_TIMER: usize = 1;
 const ROTATE_TIMER: usize = 2;
 const ROTATE_MS: u32 = 8_000;
+const STANDINGS_AGE: Duration = Duration::from_secs(5 * 60);
 
 enum Event {
     PlaceTimer,
@@ -39,6 +46,8 @@ enum Event {
     ExplorerStarted,
     Resumed,
     Scores(Scores),
+    Day(Day),
+    Standings(StandingsResult),
     Logo(String),
     Step(isize),
     Command(Command),
@@ -50,6 +59,15 @@ enum Event {
     SettingsClick(usize),
     SettingsMoved(i32, i32),
     SettingsClosed,
+}
+
+/// A day other than the current one, being looked at in the games window.
+struct OtherDay {
+    day: u32,
+    /// Those of the day before while loading.
+    games: Vec<Game>,
+    loading: bool,
+    error: bool,
 }
 
 struct App {
@@ -70,6 +88,15 @@ struct App {
     /// Right edge in physical pixels; None while hidden.
     right_edge: Option<i32>,
     games: Option<GamesWindow>,
+    /// The current NBA day and the days that have games.
+    today: Option<u32>,
+    calendar: Vec<u32>,
+    other_day: Option<OtherDay>,
+    /// The standings tab and conference; None on the games tab.
+    west: Option<bool>,
+    standings: Option<Standings>,
+    standings_error: bool,
+    standings_requested: Option<Instant>,
     closed_by_click_away: Option<Instant>,
     settings_window: Option<SettingsWindow>,
 }
@@ -142,6 +169,13 @@ pub fn run() {
             width: 0,
             right_edge: None,
             games: None,
+            today: None,
+            calendar: vec![],
+            other_day: None,
+            west: None,
+            standings: None,
+            standings_error: false,
+            standings_requested: None,
             closed_by_click_away: None,
             settings_window: None,
         }));
@@ -191,17 +225,40 @@ impl App {
             Event::Resumed => self.request(Job::Refresh),
             Event::Scores(scores) => {
                 match scores {
-                    Ok(games) => {
-                        self.rotator.update(games);
+                    Ok(board) => {
+                        self.rotator.update(board.games);
+                        self.today = board.day;
+                        self.calendar = board.calendar;
+                        if self.other_day.as_ref().is_some_and(|other| Some(other.day) == self.today) {
+                            self.other_day = None; // the day being looked at has just begun
+                        }
+                        self.refresh_other_day();
                         self.loaded = true;
                         self.error = None;
                         let (time, second) = now();
-                        self.updated = format!("Cập nhật {:02}:{:02}:{second:02}", time.hour, time.minute);
+                        self.updated = format!("{:02}:{:02}:{second:02}", time.hour, time.minute);
                     }
                     Err(error) => self.error = Some(error),
                 }
                 self.update_tray();
                 self.render();
+            }
+            Event::Day((day, scores)) => {
+                if let Some(other) = self.other_day.as_mut().filter(|other| other.day == day) {
+                    other.loading = false;
+                    other.error = scores.is_err();
+                    other.games = scores.map(|board| board.games).unwrap_or_default();
+                    other.games.sort_by_key(|game| game.start);
+                    self.draw_games();
+                }
+            }
+            Event::Standings(result) => {
+                self.standings_error = result.is_err();
+                match result {
+                    Ok(standings) => self.standings = Some(standings),
+                    Err(_) => self.standings_requested = None, // ask again next time
+                }
+                self.draw_games();
             }
             Event::Logo(url) => {
                 self.logos.downloaded(&url);
@@ -240,6 +297,9 @@ impl App {
                         let item = games.selected;
                         self.activate(item);
                     }
+                    VK_LEFT => self.activate(Some(if self.west.is_some() { Item::East } else { Item::Previous })),
+                    VK_RIGHT => self.activate(Some(if self.west.is_some() { Item::West } else { Item::Next })),
+                    VK_TAB => self.activate(Some(if self.west.is_some() { Item::GamesTab } else { Item::StandingsTab })),
                     _ => {
                         games.select_next(if key == VK_UP { -1 } else { 1 });
                         self.draw_games();
@@ -271,7 +331,10 @@ impl App {
     fn command(&mut self, command: Command) {
         match command {
             Command::Games => self.toggle_games(),
-            Command::Refresh => self.request(Job::Refresh),
+            Command::Refresh => {
+                self.request(Job::Refresh);
+                self.standings_requested = None;
+            }
             Command::ToggleWidget => {
                 let widget_visible = !self.settings.widget_visible;
                 self.apply(Settings { widget_visible, ..self.settings.clone() });
@@ -379,22 +442,52 @@ impl App {
         if let Some(games) = self.games.take() {
             games.close();
         }
+        // Opens on the current games next time, and holds no memory until then.
+        self.other_day = None;
+        self.west = None;
     }
 
     fn draw_games(&mut self) {
         let Some(games) = &mut self.games else { return };
-        let message = if self.loaded {
-            "Hôm nay không có trận nào."
-        } else if self.error.is_none() {
-            "Đang tải tỉ số…"
+        const LOADING: &str = "Đang tải…";
+        const FAILED: &str = "Chưa tải được, sẽ tự thử lại.";
+        const FAILED_ONCE: &str = "Chưa tải được. Kiểm tra mạng rồi mở lại.";
+        let (list, message, loading, title);
+        let day = self.other_day.as_ref().map(|other| other.day).or(self.today);
+        let label = day.map(days::label).unwrap_or_default();
+        if let Some(west) = self.west {
+            let rows = self.standings.as_ref().map_or(&[][..], |s| if west { &s.west } else { &s.east });
+            list = List::Standings { rows, west };
+            loading = false;
+            message = if self.standings_error { FAILED_ONCE } else { LOADING };
+            let name = if west { "Tây" } else { "Đông" };
+            title = format!("Bảng xếp hạng NBA, miền {name}, {} đội", rows.len());
+        } else if let Some(other) = &self.other_day {
+            list = List::Games { games: &other.games, pinnable: false };
+            loading = other.loading;
+            message = if other.error { FAILED_ONCE } else if loading { LOADING } else { "Không có trận nào." };
+            title = if loading { format!("Các trận NBA {label}, đang tải") } else { format!("Các trận NBA {label}, {} trận", other.games.len()) };
         } else {
-            "Chưa tải được tỉ số, sẽ tự thử lại."
+            let games = self.rotator.games();
+            list = List::Games { games, pinnable: true };
+            loading = false;
+            message = if self.loaded { "Hôm nay không có trận nào." } else if self.error.is_some() { FAILED } else { LOADING };
+            title = format!("Các trận NBA {label}, {} trận", games.len());
+        }
+        let can_go = |step| day.is_some_and(|day| days::neighbor(&self.calendar, day, step).is_some());
+        let content = games::Content {
+            list,
+            message,
+            title: &title,
+            day: &label,
+            can_go_back: can_go(-1),
+            can_go_forward: can_go(1),
+            away_from_today: self.west.is_none() && self.other_day.is_some(),
+            status: if self.error.is_some() { "Mất kết nối" } else { &self.updated },
+            loading,
+            rotator: &self.rotator,
+            dark: system_is_dark(),
         };
-        let footer = match &self.error {
-            Some(_) if self.loaded => format!("Mất kết nối. {}", self.updated),
-            _ => self.updated.clone(),
-        };
-        let content = games::Content { rotator: &self.rotator, message, footer: &footer, dark: system_is_dark() };
         games.draw(&content, &self.fonts, &mut self.logos);
     }
 
@@ -404,6 +497,36 @@ impl App {
                 self.rotator.toggle_pin(index);
                 self.render();
             }
+            Some(Item::Previous) => self.browse(-1),
+            Some(Item::Next) => self.browse(1),
+            Some(Item::Today) => {
+                self.other_day = None;
+                self.show_from_top();
+            }
+            Some(Item::GamesTab) => {
+                self.west = None;
+                self.show_from_top();
+            }
+            Some(Item::StandingsTab) => {
+                if self.west.is_none() {
+                    // Starts with the favorite team's conference.
+                    self.west = Some(self.settings.favorite_teams.first().is_some_and(|team| teams::is_west(team)));
+                }
+                if self.standings_requested.is_none_or(|at| at.elapsed() > STANDINGS_AGE) {
+                    self.standings_requested = Some(Instant::now());
+                    self.standings_error = false;
+                    self.request(Job::Standings);
+                }
+                self.show_from_top();
+            }
+            Some(Item::East) => {
+                self.west = Some(false);
+                self.show_from_top();
+            }
+            Some(Item::West) => {
+                self.west = Some(true);
+                self.show_from_top();
+            }
             Some(Item::Settings) => {
                 self.close_games();
                 self.command(Command::Settings);
@@ -412,9 +535,45 @@ impl App {
         }
     }
 
+    fn show_from_top(&mut self) {
+        if let Some(games) = &mut self.games {
+            games.scroll_to_top();
+        }
+        self.draw_games();
+    }
+
+    /// Goes to the nearest day with games before (-1) or after (1) the one on screen.
+    fn browse(&mut self, step: i32) {
+        let Some(from) = self.other_day.as_ref().map(|other| other.day).or(self.today) else { return };
+        let Some(day) = days::neighbor(&self.calendar, from, step) else { return };
+        if Some(day) == self.today {
+            self.other_day = None;
+        } else {
+            let games = match self.other_day.take() {
+                Some(other) => other.games,
+                None => self.rotator.games().to_vec(),
+            };
+            self.other_day = Some(OtherDay { day, games, loading: true, error: false });
+            WANTED_DAY.store(day, Relaxed);
+            self.request(Job::Day(day));
+        }
+        self.show_from_top();
+    }
+
+    /// Keeps another day's games up to date if some of them are still being played, or if it failed to load.
+    fn refresh_other_day(&self) {
+        if let Some(other) = &self.other_day {
+            let now = unix_now();
+            let playing = other.games.iter().any(|g| g.state != State::Finished && g.start <= now);
+            if !other.loading && (other.error || playing) {
+                self.request(Job::Day(other.day));
+            }
+        }
+    }
+
     fn update_tray(&mut self) {
         let live = self.rotator.games().iter().filter(|g| g.state == State::Live).count();
-        let mut tip = format!("NBA Widget: {live} trận đang đấu\n{}", self.updated);
+        let mut tip = format!("NBA Widget: {live} trận đang đấu\nCập nhật {}", self.updated);
         if let Some(error) = &self.error {
             tip += &format!("\nLỗi: {error}");
         }
@@ -439,6 +598,8 @@ unsafe extern "system" fn widget_procedure(window: HWND, message: u32, wparam: W
         // SAFETY: only the worker sends these, each with a box it has given up.
         WM_APP_SCORES => dispatch(Event::Scores(*unsafe { Box::from_raw(lparam as *mut Scores) })),
         WM_APP_LOGO => dispatch(Event::Logo(*unsafe { Box::from_raw(lparam as *mut String) })),
+        WM_APP_DAY => dispatch(Event::Day(*unsafe { Box::from_raw(lparam as *mut Day) })),
+        WM_APP_STANDINGS => dispatch(Event::Standings(*unsafe { Box::from_raw(lparam as *mut StandingsResult) })),
         WM_APP_TRAY => match lparam as u32 {
             WM_LBUTTONUP => dispatch(Event::Command(Command::Games)),
             WM_RBUTTONUP => open_menu(window),
@@ -474,7 +635,7 @@ unsafe extern "system" fn games_procedure(window: HWND, message: u32, wparam: WP
             dispatch(Event::GamesClick(x, y));
         }
         WM_MOUSEWHEEL => dispatch(Event::GamesScroll((wparam >> 16) as i16 as f32 / -120.0 * 56.0)),
-        WM_KEYDOWN if matches!(wparam as u16, VK_ESCAPE | VK_RETURN | VK_SPACE | VK_UP | VK_DOWN | VK_TAB) => {
+        WM_KEYDOWN if matches!(wparam as u16, VK_ESCAPE | VK_RETURN | VK_SPACE | VK_UP | VK_DOWN | VK_LEFT | VK_RIGHT | VK_TAB) => {
             dispatch(Event::GamesKey(wparam as u16));
         }
         _ => return unsafe { DefWindowProcW(window, message, wparam, lparam) },

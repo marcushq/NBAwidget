@@ -68,6 +68,10 @@ pub fn to_local(unix: i64) -> LocalTime {
     }
 }
 
+pub fn unix_now() -> i64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64)
+}
+
 /// Windows' light or dark setting for the taskbar and its popups.
 pub fn system_is_dark() -> bool {
     let (mut value, mut size) = (0u32, 4u32);
