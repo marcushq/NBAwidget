@@ -48,6 +48,7 @@ public partial class GamesWindow : Window
         if (IsVisible)
         {
             Hide();
+            _closedByClickAway = 0; // hiding also deactivates, but this was deliberate
             return;
         }
         // Clicking the tray icon first takes focus away, which already closed the list; do not reopen it.
