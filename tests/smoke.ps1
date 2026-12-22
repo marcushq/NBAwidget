@@ -2,7 +2,7 @@
 # It changes the user's widget settings and startup entry, so it only runs on CI.
 $ErrorActionPreference = 'Stop'
 if (-not $env:CI) { throw 'This script changes user settings; it is meant for CI only.' }
-Add-Type -AssemblyName System.Windows.Forms, System.Drawing, UIAutomationClient, UIAutomationTypes
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 Add-Type @'
 using System; using System.Runtime.InteropServices;
 public struct RECT { public int Left, Top, Right, Bottom; }
@@ -11,6 +11,7 @@ public static class W {
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowText(IntPtr h, System.Text.StringBuilder s, int n);
   [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] public static extern IntPtr GetDlgItem(IntPtr h, int id);
   [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
   [DllImport("user32.dll")] public static extern void mouse_event(uint flags, int x, int y, int data, IntPtr extra);
 }
@@ -37,23 +38,9 @@ function Click($x, $y, [switch]$right) {
   [W]::mouse_event($down, 0, 0, 0, 0); [W]::mouse_event($up, 0, 0, 0, 0)
 }
 function ClickCenter($r, [switch]$right) { Click (($r.Left + $r.Right) / 2) (($r.Top + $r.Bottom) / 2) -right:$right }
-function Elements($title, $type) {
-  $root = [Windows.Automation.AutomationElement]::FromHandle((Find $title))
-  $condition = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ControlTypeProperty, $type)
-  $root.FindAll([Windows.Automation.TreeScope]::Descendants, $condition)
-}
-function ClickElement($title, $type, $match) {
-  foreach ($i in 1..25) {
-    $element = Elements $title $type | Where-Object { $_.Current.Name -like $match } | Select-Object -First 1
-    if ($element) { break }
-    Start-Sleep -Milliseconds 200
-  }
-  if (-not $element) {
-    Shot 'failure'
-    throw "No element '$match' in '$title'; found: $((Elements $title $type | ForEach-Object { $_.Current.Name }) -join ', ')"
-  }
-  $r = $element.Current.BoundingRectangle
-  Click ($r.X + [Math]::Min(20, $r.Width / 2)) ($r.Y + $r.Height / 2)
+function ClickSetting($id) { # ids from src/win/settings.rs
+  $r = Rect ([W]::GetDlgItem((Find $settings), $id))
+  Click ($r.Left + 20) (($r.Top + $r.Bottom) / 2)
 }
 # Screenshots also go to the log as base64, readable even when artifact uploads fail.
 function Shot($name) {
@@ -78,7 +65,6 @@ function AssertColorMatches($what) {
 }
 
 $games = 'NbaWidget.Games'; $settings = 'NbaWidget.Settings'; $widget = 'NbaWidget.Taskbar'
-$types = [Windows.Automation.ControlType]
 $app = Start-Process publish/NbaWidget.exe -PassThru
 try {
   WaitFor 'widget appears' { Shown $widget }
@@ -124,13 +110,13 @@ try {
   $list = Rect (Find $games); Click ($list.Right - 40) ($list.Bottom - 25)
   WaitFor 'settings open and the list closes' { (Shown $settings) -and -not (Shown $games) }
   Start-Sleep 1
-  ClickElement $settings $types::CheckBox 'Los Angeles Lakers'
+  ClickSetting 113 # Los Angeles Lakers
   WaitFor 'favorite is saved' { (Test-Path $settingsFile) -and (Get-Content $settingsFile -Raw | ConvertFrom-Json).FavoriteTeams -contains 'LAL' }
-  ClickElement $settings $types::CheckBox 'Chạy cùng Windows'
+  ClickSetting 202
   WaitFor 'startup entry is written' { (Get-ItemProperty $runKey).NbaWidget -like '*NbaWidget.exe*' }
-  ClickElement $settings $types::CheckBox 'Chạy cùng Windows'
+  ClickSetting 202
   WaitFor 'startup entry is removed' { -not (Get-ItemProperty $runKey).PSObject.Properties['NbaWidget'] }
-  ClickElement $settings $types::RadioButton 'Bên trái*'
+  ClickSetting 201
   WaitFor 'widget moves to the left' { (Rect (Find $widget)).Left -eq $bar.Left }
   Shot 'settings'
 
