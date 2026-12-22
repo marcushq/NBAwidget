@@ -3,6 +3,7 @@
 pub mod days;
 pub mod espn;
 pub mod game;
+pub mod logo;
 pub mod rotator;
 pub mod schedule;
 pub mod settings;

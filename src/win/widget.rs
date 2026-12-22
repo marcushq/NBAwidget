@@ -3,9 +3,7 @@
 use super::gfx::{rect, Canvas, Fonts};
 use super::logos::Logos;
 use super::util::{now, to_local};
-use nbacore::game::Game;
-
-pub const LOGO: f32 = 24.0;
+use nbacore::{game::Game, logo};
 
 /// Everything that decides how the widget looks. It is only drawn again when this changes.
 #[derive(Clone, PartialEq)]
@@ -36,7 +34,7 @@ impl Content {
     pub fn of(game: &Game, dark: bool, scale: f32, logos: &mut Logos) -> Content {
         let mut side = |team: &nbacore::game::Team, leads| {
             let logo = team.logo_url(dark);
-            logos.load(logo.as_deref(), (LOGO * scale).round() as i32);
+            logos.load(logo.as_deref(), scale);
             let logo_ready = logos.ready(logo.as_deref()).is_some();
             Side { name: team.abbreviation.clone(), score: team.score, leads, logo, logo_ready }
         };
@@ -89,7 +87,7 @@ pub fn draw(look: &Look, fonts: &Fonts, logos: &Logos) -> Canvas {
     let separator_width = fonts.width(separator, &fonts.regular) + 1.0;
     let status_width = (fonts.width(status, &fonts.regular) + 1.0).max(56.0 * s);
 
-    let logo = (LOGO * s).round();
+    let logo = (logo::WIDTH * s).round();
     let total = 10.0 * s + logo + 6.0 * s + away_name_width + away_score_width + 10.0 * s + separator_width
         + home_score_width + home_name_width + 6.0 * s + logo + 10.0 * s + status_width + 10.0 * s;
     let canvas = blank(total, look.height);
@@ -97,7 +95,7 @@ pub fn draw(look: &Look, fonts: &Fonts, logos: &Logos) -> Canvas {
     let mut x = 10.0 * s;
     let image = |x: f32, side: &Side| {
         if let Some(image) = logos.ready(side.logo.as_deref()) {
-            canvas.image(image, x, (height - logo) / 2.0, logo);
+            canvas.logo(image, x, (height - logo::HEIGHT * s) / 2.0, s);
         }
     };
     let text = |x: f32, width: f32, text: &str, font, color, align| {

@@ -5,8 +5,8 @@ use super::gfx::{rect, Canvas, Fonts};
 use super::logos::Logos;
 use super::taskbar::primary_monitor;
 use super::util::{instance, now, to_local, wide};
-use super::widget::LOGO;
 use nbacore::game::{Game, Team};
+use nbacore::logo;
 use nbacore::rotator::Rotator;
 use nbacore::standings::Row;
 use std::ptr::{null, null_mut};
@@ -266,13 +266,12 @@ impl Pen<'_> {
 
     fn team(&mut self, team: &Team, bold: bool, x: f32, y: f32, width: f32, rotator: &Rotator) {
         let url = team.logo_url(self.dark);
-        let size = (LOGO * self.s).round();
-        self.logos.load(url.as_deref(), size as i32);
+        self.logos.load(url.as_deref(), self.s);
         if let Some(image) = self.logos.ready(url.as_deref()) {
-            self.canvas.image(image, x * self.s, y * self.s, size);
+            self.canvas.logo(image, x * self.s, y * self.s, self.s);
         }
         let star = if rotator.is_favorite(team) { "★ " } else { "" };
-        self.text(&format!("{star}{}", team.display_name()), bold, self.strong, x + 32.0, y, width - 32.0, LOGO, 0);
+        self.text(&format!("{star}{}", team.display_name()), bold, self.strong, x + 36.0, y, width - 36.0, logo::HEIGHT, 0);
     }
 
     fn game(&mut self, game: &Game, top: f32, selected: bool, rotator: &Rotator) {
@@ -282,7 +281,7 @@ impl Pen<'_> {
         let left = PADDING + 8.0;
         for (line, team, leads) in [(0.0, &game.away, game.away_leads()), (1.0, &game.home, game.home_leads())] {
             let y = top + 4.0 + line * 24.0;
-            self.team(team, leads, left, y, 178.0, rotator);
+            self.team(team, leads, left, y, 186.0, rotator);
             if let Some(score) = team.score {
                 self.text(&score.to_string(), leads, self.strong, left + 178.0, y, 36.0, 24.0, 2);
             }
@@ -313,7 +312,7 @@ impl Pen<'_> {
             }
             let bold = rotator.is_favorite(&row.team);
             self.text(&(index + 1).to_string(), bold, self.soft, left, y, 18.0, RANK, 2);
-            self.team(&row.team, bold, left + 26.0, y + 1.0, 182.0, rotator);
+            self.team(&row.team, bold, left + 26.0, y + 1.0, 190.0, rotator);
             for ((x, width), value) in columns.into_iter().zip([&row.record, &row.games_behind, &row.streak]) {
                 self.text(value, bold, self.strong, left + x - 8.0, y, width + 8.0, RANK, 2);
             }

@@ -1,6 +1,7 @@
 //! Drawing with GDI+, which every Windows has and which costs far less memory than Direct2D.
 
 use super::util::wide;
+use nbacore::logo;
 use std::path::Path;
 use std::ptr::{null, null_mut};
 use windows_sys::Win32::Foundation::*;
@@ -95,33 +96,54 @@ impl Drop for Image {
 }
 
 impl Image {
-    /// Loads a picture scaled to fit a square, so the 500 px original does not stay in memory.
-    pub fn load(path: &Path, size: i32) -> Option<Image> {
+    /// Loads a logo without its empty margins, in the size it is shown, so the 500 px original does not stay in memory.
+    pub fn load_logo(path: &Path, scale: f32) -> Option<Image> {
         unsafe {
-            let mut source = null_mut();
-            if GdipLoadImageFromFile(wide(&path.to_string_lossy()).as_ptr(), &mut source) != 0 {
+            let mut raw = null_mut();
+            if GdipCreateBitmapFromFile(wide(&path.to_string_lossy()).as_ptr(), &mut raw) != 0 {
                 return None;
             }
-            let (mut width, mut height) = (0, 0);
-            GdipGetImageWidth(source, &mut width);
-            GdipGetImageHeight(source, &mut height);
-            let mut bitmap = null_mut();
-            let mut done = false;
-            if width > 0 && height > 0
-                && GdipCreateBitmapFromScan0(size, size, 0, PREMULTIPLIED_ARGB, null(), &mut bitmap) == 0
-            {
-                let mut graphics = null_mut();
-                GdipGetImageGraphicsContext(bitmap.cast(), &mut graphics);
-                GdipSetInterpolationMode(graphics, 7); // high-quality bicubic
-                GdipSetPixelOffsetMode(graphics, 2);
-                let fit = size as f32 / width.max(height) as f32;
-                let (w, h) = (width as f32 * fit, height as f32 * fit);
-                done = GdipDrawImageRect(graphics, source, (size as f32 - w) / 2.0, (size as f32 - h) / 2.0, w, h) == 0;
-                GdipDeleteGraphics(graphics);
+            let source = Image(raw);
+            let (left, top, width, height) = source.visible_part()?;
+
+            let (slot_width, slot_height) = (logo::WIDTH * scale, logo::HEIGHT * scale);
+            let mut raw = null_mut();
+            let (w, h) = (slot_width.round() as i32, slot_height.round() as i32);
+            if GdipCreateBitmapFromScan0(w, h, 0, PREMULTIPLIED_ARGB, null(), &mut raw) != 0 {
+                return None;
             }
-            GdipDisposeImage(source);
-            let image = (!bitmap.is_null()).then(|| Image(bitmap))?;
-            done.then_some(image)
+            let image = Image(raw);
+            let (w, h) = logo::fit(width as f32, height as f32);
+            let (w, h) = (w * scale, h * scale);
+            let mut graphics = null_mut();
+            GdipGetImageGraphicsContext(image.0.cast(), &mut graphics);
+            GdipSetInterpolationMode(graphics, 7); // high-quality bicubic
+            GdipSetPixelOffsetMode(graphics, 2);
+            let status = GdipDrawImageRectRect(graphics, source.0.cast(), (slot_width - w) / 2.0, (slot_height - h) / 2.0, w, h,
+                left as f32, top as f32, width as f32, height as f32, PIXELS, null(), 0, null_mut());
+            GdipDeleteGraphics(graphics);
+            (status == 0).then_some(image)
+        }
+    }
+
+    fn visible_part(&self) -> Option<(usize, usize, usize, usize)> {
+        const ARGB: i32 = 0x0026_200A;
+        unsafe {
+            let (mut width, mut height) = (0, 0);
+            GdipGetImageWidth(self.0.cast(), &mut width);
+            GdipGetImageHeight(self.0.cast(), &mut height);
+            let all = Rect { X: 0, Y: 0, Width: width as i32, Height: height as i32 };
+            let mut data: BitmapData = std::mem::zeroed();
+            if GdipBitmapLockBits(self.0, &all, 1, ARGB, &mut data) != 0 {
+                return None;
+            }
+            let (pixels, stride) = (data.Scan0 as *const u8, data.Stride as isize);
+            // SAFETY: the bits stay locked during the scan, which asks only for pixels inside the picture.
+            let part = logo::visible_part(width as usize, height as usize, |x, y| {
+                *pixels.offset(y as isize * stride + x as isize * 4 + 3)
+            });
+            GdipBitmapUnlockBits(self.0, &mut data);
+            part
         }
     }
 }
@@ -178,9 +200,10 @@ impl Canvas {
         }
     }
 
-    pub fn image(&self, image: &Image, x: f32, y: f32, size: f32) {
+    pub fn logo(&self, image: &Image, x: f32, y: f32, scale: f32) {
         // Whole pixels keep the prescaled logo sharp.
-        unsafe { GdipDrawImageRect(self.graphics, image.0.cast(), x.round(), y.round(), size, size) };
+        let (width, height) = ((logo::WIDTH * scale).round(), (logo::HEIGHT * scale).round());
+        unsafe { GdipDrawImageRect(self.graphics, image.0.cast(), x.round(), y.round(), width, height) };
     }
 
     pub fn round_rect(&self, area: RectF, radius: f32, fill: u32, border: Option<u32>) {

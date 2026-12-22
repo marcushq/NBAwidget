@@ -15,14 +15,14 @@ enum Logo {
 /// Team logos, downloaded once, kept on disk, and held in memory only at the size shown.
 pub struct Logos {
     folder: PathBuf,
-    size: i32,
+    scale: f32,
     logos: HashMap<String, Logo>,
     jobs: Sender<Job>,
 }
 
 impl Logos {
     pub fn new(folder: PathBuf, jobs: Sender<Job>) -> Logos {
-        Logos { folder, size: 0, logos: HashMap::new(), jobs }
+        Logos { folder, scale: 0.0, logos: HashMap::new(), jobs }
     }
 
     pub fn clear(&mut self) {
@@ -30,11 +30,11 @@ impl Logos {
     }
 
     /// Makes the logo available to `ready` if possible; otherwise starts fetching it.
-    pub fn load(&mut self, url: Option<&str>, size: i32) {
+    pub fn load(&mut self, url: Option<&str>, scale: f32) {
         let Some(url) = url else { return };
-        if size != self.size {
+        if scale != self.scale {
             self.clear();
-            self.size = size;
+            self.scale = scale;
         }
         match self.logos.get(url) {
             Some(Logo::Ready(_)) => return,
@@ -42,7 +42,7 @@ impl Logos {
             _ => {}
         }
         let file = self.file(url);
-        let logo = match Image::load(&file, size) {
+        let logo = match Image::load_logo(&file, scale) {
             Some(image) => Logo::Ready(image),
             None => {
                 let _ = self.jobs.send(Job::Logo { url: url.into(), file });
@@ -61,7 +61,7 @@ impl Logos {
 
     /// The file has just been written. If it is unusable, wait before asking again.
     pub fn downloaded(&mut self, url: &str) {
-        if let Some(image) = Image::load(&self.file(url), self.size) {
+        if let Some(image) = Image::load_logo(&self.file(url), self.scale) {
             self.logos.insert(url.into(), Logo::Ready(image));
         }
     }
