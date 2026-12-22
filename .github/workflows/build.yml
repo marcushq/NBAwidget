@@ -1,0 +1,35 @@
+name: Build
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet test tests/NbaWidget.Tests -c Release
+      - run: >
+          dotnet publish src/NbaWidget.App -c Release -r win-x64 --self-contained -o publish
+          -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
+          -p:EnableCompressionInSingleFile=true -p:DebugType=none
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NbaWidget-win-x64
+          path: publish/NbaWidget.exe
+      - name: Start the widget and check its window
+        shell: pwsh
+        run: ./tests/smoke.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshot
+          path: screenshot.png

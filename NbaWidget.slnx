@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/NbaWidget.App/NbaWidget.App.csproj" />
+    <Project Path="src/NbaWidget.Cli/NbaWidget.Cli.csproj" />
+    <Project Path="src/NbaWidget.Core/NbaWidget.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/NbaWidget.Tests/NbaWidget.Tests.csproj" />
+  </Folder>
+</Solution>
