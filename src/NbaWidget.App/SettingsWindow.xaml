@@ -7,13 +7,7 @@
         <TextBlock Text="Đội yêu thích" FontSize="16" FontWeight="SemiBold" />
         <TextBlock Margin="0,4,0,8" TextWrapping="Wrap" Opacity="0.75"
                    Text="Khi đội yêu thích đang đấu, widget chỉ hiện trận của các đội đó." />
-        <ItemsControl x:Name="Teams" Focusable="False">
-            <ItemsControl.ItemsPanel>
-                <ItemsPanelTemplate>
-                    <UniformGrid Columns="3" />
-                </ItemsPanelTemplate>
-            </ItemsControl.ItemsPanel>
-        </ItemsControl>
+        <UniformGrid x:Name="Teams" Columns="3" />
 
         <TextBlock Margin="0,16,0,4" Text="Vị trí trên taskbar" FontSize="16" FontWeight="SemiBold" />
         <RadioButton x:Name="SideRight" GroupName="Side" Content="Bên phải, cạnh đồng hồ" />

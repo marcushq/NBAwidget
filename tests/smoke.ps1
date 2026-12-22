@@ -39,8 +39,15 @@ function Elements($title, $type) {
   $root.FindAll([Windows.Automation.TreeScope]::Descendants, $condition)
 }
 function ClickElement($title, $type, $match) {
-  $element = Elements $title $type | Where-Object { $_.Current.Name -like $match } | Select-Object -First 1
-  if (-not $element) { throw "No element '$match' in '$title'" }
+  foreach ($i in 1..25) {
+    $element = Elements $title $type | Where-Object { $_.Current.Name -like $match } | Select-Object -First 1
+    if ($element) { break }
+    Start-Sleep -Milliseconds 200
+  }
+  if (-not $element) {
+    Shot 'failure'
+    throw "No element '$match' in '$title'; found: $((Elements $title $type | ForEach-Object { $_.Current.Name }) -join ', ')"
+  }
   $r = $element.Current.BoundingRectangle
   Click ($r.X + [Math]::Min(20, $r.Width / 2)) ($r.Y + $r.Height / 2)
 }

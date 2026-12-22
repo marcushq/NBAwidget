@@ -19,7 +19,7 @@ public partial class SettingsWindow : Window
                     ? [.. s.FavoriteTeams.Where(t => t != team.Abbreviation), team.Abbreviation]
                     : [.. s.FavoriteTeams.Where(t => t != team.Abbreviation)],
             });
-            Teams.Items.Add(box);
+            Teams.Children.Add(box);
         }
 
         SideRight.IsChecked = settings.Side == WidgetSide.Right;
