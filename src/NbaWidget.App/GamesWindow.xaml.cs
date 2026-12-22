@@ -47,7 +47,7 @@ public partial class GamesWindow : Window
     }
 
     /// <param name="anchorRight">Right edge to line up with, in physical pixels.</param>
-    public void Toggle(int anchorRight, ScoreSnapshot snapshot, Theme theme)
+    public void Toggle(int anchorRight, ScoreSnapshot snapshot)
     {
         if (IsVisible)
         {
@@ -58,7 +58,7 @@ public partial class GamesWindow : Window
         // Clicking the tray icon first takes focus away, which already closed the list; do not reopen it.
         if (Environment.TickCount64 - _closedByClickAway < 300) return;
         _anchorRight = anchorRight;
-        _theme = theme;
+        var theme = _theme = Theme.FromSystem();
         Frame.Background = theme.Background;
         Frame.BorderBrush = theme.Border;
         Foreground = theme.Foreground;

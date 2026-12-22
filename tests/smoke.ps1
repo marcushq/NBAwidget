@@ -63,7 +63,7 @@ function Shot($name) {
   Write-Host "SHOT:${name}:$([Convert]::ToBase64String([IO.File]::ReadAllBytes($file)))"
 }
 
-# Compares the widget's own background with the taskbar right beside it.
+# The widget is see-through, so it must look like the taskbar right beside it.
 function AssertColorMatches($what) {
   $r = Rect (Find $widget)
   $strip = [System.Drawing.Bitmap]::new(12, 1)
@@ -131,20 +131,15 @@ try {
   Shot 'menu'
   [System.Windows.Forms.SendKeys]::SendWait('{ESC}')
 
-  # Dark green accent taskbar; Explorer only picks it up when it restarts.
+  # Dark, see-through taskbar; Explorer picks it up for certain when it restarts.
   Set-ItemProperty $themeKey SystemUsesLightTheme 0
-  Set-ItemProperty $themeKey ColorPrevalence 1
-  $accentKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Accent'
-  New-Item $accentKey -Force | Out-Null
-  Set-ItemProperty $accentKey AccentPalette ([byte[]](@(0x13, 0x30, 0x13, 0xFF) * 8)) -Type Binary
-  Set-ItemProperty $accentKey AccentColorMenu 0xFF133013 -Type DWord
-  Set-ItemProperty $accentKey StartColorMenu 0xFF133013 -Type DWord
+  Set-ItemProperty $themeKey EnableTransparency 1
   Stop-Process -Name explorer -Force
   Start-Sleep 3
   if (-not (Get-Process explorer -ErrorAction Ignore)) { Start-Process explorer }
   WaitFor 'widget returns after Explorer restarts' { (Shown $widget) -and (Rect (Find $widget)).Left -eq $bar.Left }
   Start-Sleep 4
-  AssertColorMatches 'dark green'
+  AssertColorMatches 'dark'
   ClickCenter (Rect (Find $widget))
   WaitFor 'list opens in dark mode' { Shown $games }
   if ($rows.Count -gt 0) {

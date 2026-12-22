@@ -1,5 +1,7 @@
 using System.IO;
 using System.Windows;
+using System.Windows.Interop;
+using System.Windows.Media;
 using Microsoft.Win32;
 using NbaWidget.Core;
 
@@ -23,6 +25,8 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        // A line of text needs no GPU, and the graphics driver would cost tens of MB.
+        RenderOptions.ProcessRenderMode = RenderMode.SoftwareOnly;
         _singleInstance = new Mutex(true, @"Local\NbaWidget.SingleInstance", out var isFirst);
         if (!isFirst)
         {
@@ -76,7 +80,7 @@ public partial class App : Application
         _tray?.Render(_snapshot);
     }
 
-    private void ToggleGames() => _gamesWindow?.Toggle(_widget?.RightEdge ?? int.MaxValue, _snapshot, _widget?.Theme ?? Theme.FromSystem());
+    private void ToggleGames() => _gamesWindow?.Toggle(_widget?.RightEdge ?? int.MaxValue, _snapshot);
 
     private void ShowSettings()
     {

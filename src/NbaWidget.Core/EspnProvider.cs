@@ -24,14 +24,22 @@ public sealed class EspnProvider(HttpClient http) : IScoreProvider
 
     public async Task<IReadOnlyList<Game>> GetGamesAsync(CancellationToken cancellationToken)
     {
-        using var response = await http.GetAsync(Url, cancellationToken).ConfigureAwait(false);
+        using var response = await http.GetAsync(Url, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
         response.EnsureSuccessStatusCode();
-        return Parse(await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false));
+        // Parsed from the stream: a 200 KB string every 10 seconds would bloat the heap.
+        await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+        using var document = await JsonDocument.ParseAsync(stream, default, cancellationToken).ConfigureAwait(false);
+        return Parse(document);
     }
 
     public static IReadOnlyList<Game> Parse(string json)
     {
         using var document = JsonDocument.Parse(json);
+        return Parse(document);
+    }
+
+    private static List<Game> Parse(JsonDocument document)
+    {
         if (document.RootElement.ValueKind != JsonValueKind.Object ||
             !document.RootElement.TryGetProperty("events", out var events) ||
             events.ValueKind != JsonValueKind.Array)
