@@ -23,6 +23,10 @@ public sealed record Game(
     /// <summary>False before tip-off and for postponed or cancelled games.</summary>
     public bool HasScore => Away.Score is not null && Home.Score is not null;
 
+    /// <summary>Ahead now, or the winner once finished. Both are false for a tie or without a score.</summary>
+    public bool AwayLeads => Away.Score > Home.Score;
+    public bool HomeLeads => Home.Score > Away.Score;
+
     /// <summary>Status for display; tip-off times are converted to <paramref name="zone"/>.</summary>
     public string DisplayStatus(TimeZoneInfo zone, DateTimeOffset now)
     {

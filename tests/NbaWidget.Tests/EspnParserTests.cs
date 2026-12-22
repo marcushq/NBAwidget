@@ -49,11 +49,26 @@ public class EspnParserTests
     public void Missing_or_unsafe_logo_is_ignored(string? logo) =>
         Assert.Null(ParseEdited(0, g => g["competitions"]![0]!["competitors"]![0]!["team"]!["logo"] = logo).Home.GetLogoUrl(true));
 
+    [Theory]
+    [InlineData("9", "10", false, true)] // compared as numbers, not text
+    [InlineData("101", "99", true, false)]
+    [InlineData("53", "53", false, false)]
+    public void Knows_who_leads(string away, string home, bool awayLeads, bool homeLeads)
+    {
+        var game = ParseEdited(1, g =>
+        {
+            foreach (var c in g["competitions"]![0]!["competitors"]!.AsArray())
+                c!["score"] = (string?)c["homeAway"] == "home" ? home : away;
+        });
+        Assert.Equal((awayLeads, homeLeads), (game.AwayLeads, game.HomeLeads));
+    }
+
     [Fact]
     public void Scheduled_game_has_no_score_and_shows_local_time()
     {
         var game = EspnProvider.Parse(Json)[3];
         Assert.False(game.HasScore);
+        Assert.False(game.AwayLeads || game.HomeLeads);
         Assert.Equal(new DateTimeOffset(2026, 12, 23, 0, 0, 0, TimeSpan.Zero), game.StartTime);
         var vietnam = TimeZoneInfo.CreateCustomTimeZone("vn", TimeSpan.FromHours(7), "vn", "vn");
         Assert.Equal("07:00", game.DisplayStatus(vietnam, game.StartTime.AddHours(-1)));

@@ -11,7 +11,7 @@ public partial class GamesWindow : Window
 {
     private sealed record Row(
         string Id, string Away, string Home, string AwayScore, string HomeScore, string Status, string Pin, string PinHint,
-        ImageSource? AwayLogo, ImageSource? HomeLogo)
+        ImageSource? AwayLogo, ImageSource? HomeLogo, FontWeight AwayWeight, FontWeight HomeWeight)
     {
         public string Spoken => $"{Away} {AwayScore}, {Home} {HomeScore}, {Status} {Pin}";
     }
@@ -77,7 +77,8 @@ public partial class GamesWindow : Window
             g.DisplayStatus(TimeZoneInfo.Local, DateTimeOffset.Now),
             g.Id == _rotator.PinnedId ? "Đang ghim" : "",
             g.Id == _rotator.PinnedId ? "Bấm để bỏ ghim" : "Bấm để ghim trận này lên taskbar",
-            _logos.Get(g.Away, dark), _logos.Get(g.Home, dark))).ToList();
+            _logos.Get(g.Away, dark), _logos.Get(g.Home, dark),
+            g.AwayLeads ? FontWeights.Bold : FontWeights.Normal, g.HomeLeads ? FontWeights.Bold : FontWeights.Normal)).ToList();
         // Rebuilding the list drops keyboard focus and tooltips, so only do it for real changes.
         if (!rows.SequenceEqual(_rows)) Rows.ItemsSource = _rows = rows;
 

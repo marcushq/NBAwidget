@@ -91,6 +91,8 @@ public partial class TaskbarWindow : Window
             AwayScore.Text = game.Away.Score?.ToString();
             HomeScore.Text = game.Home.Score?.ToString();
             AwayScore.Visibility = HomeScore.Visibility = game.HasScore ? Visibility.Visible : Visibility.Collapsed;
+            AwayName.FontWeight = AwayScore.FontWeight = game.AwayLeads ? FontWeights.Bold : FontWeights.Normal;
+            HomeName.FontWeight = HomeScore.FontWeight = game.HomeLeads ? FontWeights.Bold : FontWeights.Normal;
             Separator.Text = game.HasScore ? "-" : "@";
             Status.Text = game.DisplayStatus(TimeZoneInfo.Local, DateTimeOffset.Now);
         }

@@ -12,9 +12,9 @@
         <StackPanel x:Name="GamePanel" Orientation="Horizontal" Margin="10,0" Visibility="Collapsed">
             <Image x:Name="AwayLogo" Width="24" Height="24" Margin="0,0,6,0" RenderOptions.BitmapScalingMode="HighQuality" />
             <TextBlock x:Name="AwayName" MinWidth="32" VerticalAlignment="Center" />
-            <TextBlock x:Name="AwayScore" MinWidth="26" Margin="6,0,0,0" FontWeight="SemiBold" TextAlignment="Right" VerticalAlignment="Center" />
+            <TextBlock x:Name="AwayScore" MinWidth="26" Margin="6,0,0,0" TextAlignment="Right" VerticalAlignment="Center" />
             <TextBlock x:Name="Separator" Margin="5,0" Opacity="0.7" VerticalAlignment="Center" />
-            <TextBlock x:Name="HomeScore" MinWidth="26" Margin="0,0,6,0" FontWeight="SemiBold" VerticalAlignment="Center" />
+            <TextBlock x:Name="HomeScore" MinWidth="26" Margin="0,0,6,0" VerticalAlignment="Center" />
             <TextBlock x:Name="HomeName" MinWidth="32" TextAlignment="Right" VerticalAlignment="Center" />
             <Image x:Name="HomeLogo" Width="24" Height="24" Margin="6,0,0,0" RenderOptions.BitmapScalingMode="HighQuality" />
             <TextBlock x:Name="Status" MinWidth="56" Margin="10,0,0,0" Opacity="0.75" VerticalAlignment="Center" />
