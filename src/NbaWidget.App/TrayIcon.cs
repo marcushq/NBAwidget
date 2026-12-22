@@ -10,15 +10,25 @@ internal sealed class TrayIcon : IDisposable
     private readonly NotifyIcon _icon;
     private readonly ContextMenuStrip _menu = new();
 
-    public TrayIcon(Action refresh, Action<bool> setVisible, Action exit)
+    public event Action? GamesRequested;
+    public event Action? SettingsRequested;
+    public event Action? RefreshRequested;
+    public event Action<bool>? VisibilityChanged;
+    public event Action? ExitRequested;
+
+    public TrayIcon(bool widgetVisible)
     {
-        var show = new ToolStripMenuItem("Hiện trên taskbar") { Checked = true, CheckOnClick = true };
-        show.CheckedChanged += (_, _) => setVisible(show.Checked);
-        _menu.Items.Add(show);
-        _menu.Items.Add("Làm mới", null, (_, _) => refresh());
+        _menu.Items.Add("Tất cả các trận", null, (_, _) => GamesRequested?.Invoke());
+        _menu.Items.Add("Làm mới", null, (_, _) => RefreshRequested?.Invoke());
         _menu.Items.Add(new ToolStripSeparator());
-        _menu.Items.Add("Thoát", null, (_, _) => exit());
+        var show = new ToolStripMenuItem("Hiện trên taskbar") { Checked = widgetVisible, CheckOnClick = true };
+        show.CheckedChanged += (_, _) => VisibilityChanged?.Invoke(show.Checked);
+        _menu.Items.Add(show);
+        _menu.Items.Add("Cài đặt…", null, (_, _) => SettingsRequested?.Invoke());
+        _menu.Items.Add(new ToolStripSeparator());
+        _menu.Items.Add("Thoát", null, (_, _) => ExitRequested?.Invoke());
         _icon = new NotifyIcon { Icon = DrawBall(), Text = "NBA Widget", ContextMenuStrip = _menu, Visible = true };
+        _icon.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) GamesRequested?.Invoke(); };
     }
 
     public void ShowMenu() => _menu.Show(Cursor.Position);

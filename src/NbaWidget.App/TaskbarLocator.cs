@@ -3,7 +3,7 @@ namespace NbaWidget.App;
 internal static class TaskbarLocator
 {
     /// <summary>
-    /// Finds the taskbar area whose right edge touches the tray, in physical pixels.
+    /// Finds the taskbar area from its left edge to the tray, in physical pixels.
     /// Returns false when the widget should be hidden.
     /// </summary>
     public static bool TryGetSlot(out Native.RECT slot)
@@ -32,6 +32,12 @@ internal static class TaskbarLocator
 
         slot = new Native.RECT { Left = bar.Left, Top = bar.Top, Right = right, Bottom = bar.Bottom };
         return true;
+    }
+
+    public static bool TryGetPrimaryMonitor(out Native.MONITORINFO monitor)
+    {
+        monitor = Native.MONITORINFO.Create();
+        return Native.GetMonitorInfo(Native.MonitorFromWindow(0, Native.MONITOR_DEFAULTTOPRIMARY), ref monitor);
     }
 
     private static bool IsFullScreenAppActive(Native.RECT screen)

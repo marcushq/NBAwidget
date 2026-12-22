@@ -8,6 +8,7 @@ internal static class Native
     public const nint WS_EX_TOOLWINDOW = 0x80;
     public const nint WS_EX_NOACTIVATE = 0x08000000;
     public const nint HWND_TOPMOST = -1;
+    public const uint SWP_NOSIZE = 0x1;
     public const uint SWP_NOACTIVATE = 0x10;
     public const uint MONITOR_DEFAULTTOPRIMARY = 1;
     public const uint EVENT_SYSTEM_FOREGROUND = 3;

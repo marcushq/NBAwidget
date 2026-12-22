@@ -29,8 +29,8 @@ jobs:
         if: always()
         continue-on-error: true
         with:
-          name: screenshot
-          path: screenshot.png
+          name: screenshots
+          path: screenshots/
           retention-days: 5
       - uses: actions/upload-artifact@v4
         continue-on-error: true

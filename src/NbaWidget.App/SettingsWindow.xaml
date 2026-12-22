@@ -1,0 +1,25 @@
+<Window x:Class="NbaWidget.App.SettingsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Cài đặt NBA Widget"
+        Width="560" SizeToContent="Height" ResizeMode="NoResize" WindowStartupLocation="CenterScreen">
+    <StackPanel Margin="24,16,24,24">
+        <TextBlock Text="Đội yêu thích" FontSize="16" FontWeight="SemiBold" />
+        <TextBlock Margin="0,4,0,8" TextWrapping="Wrap" Opacity="0.75"
+                   Text="Khi đội yêu thích đang đấu, widget chỉ hiện trận của các đội đó." />
+        <ItemsControl x:Name="Teams" Focusable="False">
+            <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                    <UniformGrid Columns="3" />
+                </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+        </ItemsControl>
+
+        <TextBlock Margin="0,16,0,4" Text="Vị trí trên taskbar" FontSize="16" FontWeight="SemiBold" />
+        <RadioButton x:Name="SideRight" GroupName="Side" Content="Bên phải, cạnh đồng hồ" />
+        <RadioButton x:Name="SideLeft" GroupName="Side" Content="Bên trái (hợp với Windows 11 có nút Start ở giữa)" />
+
+        <TextBlock Margin="0,16,0,4" Text="Khởi động" FontSize="16" FontWeight="SemiBold" />
+        <CheckBox x:Name="StartWithWindows" Content="Chạy cùng Windows" />
+    </StackPanel>
+</Window>

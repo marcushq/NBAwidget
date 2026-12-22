@@ -1,6 +1,8 @@
-# Starts the published widget, checks that its window sits on the taskbar, and saves a screenshot.
+# Drives the published widget with real mouse input and checks the result.
+# It changes the user's widget settings and startup entry, so it only runs on CI.
 $ErrorActionPreference = 'Stop'
-Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+if (-not $env:CI) { throw 'This script changes user settings; it is meant for CI only.' }
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing, UIAutomationClient, UIAutomationTypes
 Add-Type @'
 using System; using System.Runtime.InteropServices;
 public struct RECT { public int Left, Top, Right, Bottom; }
@@ -8,32 +10,109 @@ public static class W {
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string c, string t);
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
   [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll")] public static extern void mouse_event(uint flags, int x, int y, int data, IntPtr extra);
 }
 '@
-$app = Start-Process publish/NbaWidget.exe -PassThru
-Start-Sleep 15
+$settingsFile = "$env:APPDATA\NbaWidget\settings.json"
+$runKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
 $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-$bitmap = [System.Drawing.Bitmap]::new($screen.Width, $screen.Height)
-[System.Drawing.Graphics]::FromImage($bitmap).CopyFromScreen($screen.Location, [System.Drawing.Point]::Empty, $screen.Size)
-$bitmap.Save("$PWD/screenshot.png")
-if ($app.HasExited) { throw "Widget exited with code $($app.ExitCode)" }
 
-$bar = [RECT]::new(); $widget = [RECT]::new()
-$taskbar = [W]::FindWindow('Shell_TrayWnd', [NullString]::Value)
-$window = [W]::FindWindow([NullString]::Value, 'NBA Widget')
-[void][W]::GetWindowRect($taskbar, [ref]$bar)
-[void][W]::GetWindowRect($window, [ref]$widget)
-"Screen:  $screen"
-"Taskbar: $($bar.Left),$($bar.Top) - $($bar.Right),$($bar.Bottom)"
-"Widget:  $($widget.Left),$($widget.Top) - $($widget.Right),$($widget.Bottom)"
-# The taskbar strip also goes to the log (base64 PNG), readable even when artifact uploads fail.
-$strip = $bitmap.Clone([System.Drawing.Rectangle]::new(0, $bar.Top, $screen.Width, $screen.Height - $bar.Top), $bitmap.PixelFormat)
-$stream = [IO.MemoryStream]::new()
-$strip.Save($stream, [System.Drawing.Imaging.ImageFormat]::Png)
-"SHOT:" + [Convert]::ToBase64String($stream.ToArray())
-$visible = [W]::IsWindowVisible($window)
-Stop-Process -Id $app.Id
-if (-not $visible) { throw 'Widget window is not visible' }
-if ($widget.Top -ne $bar.Top -or $widget.Bottom -ne $bar.Bottom -or $widget.Left -lt $bar.Left -or $widget.Right -gt $bar.Right) {
-  throw 'Widget is not on the taskbar'
+function Find($title) { [W]::FindWindow([NullString]::Value, $title) }
+function Shown($title) { $h = Find $title; $h -ne 0 -and [W]::IsWindowVisible($h) }
+function Rect($handle) { $r = [RECT]::new(); [void][W]::GetWindowRect($handle, [ref]$r); $r }
+function Text($r) { "$($r.Left),$($r.Top) - $($r.Right),$($r.Bottom)" }
+function WaitFor($what, [scriptblock]$condition) {
+  foreach ($i in 1..50) { if (& $condition) { "OK: $what"; return }; Start-Sleep -Milliseconds 200 }
+  Shot 'failure'
+  throw "FAILED: $what"
 }
+function Click($x, $y, [switch]$right) {
+  [void][W]::SetCursorPos($x, $y); Start-Sleep -Milliseconds 200
+  $down, $up = if ($right) { 8, 16 } else { 2, 4 }
+  [W]::mouse_event($down, 0, 0, 0, 0); [W]::mouse_event($up, 0, 0, 0, 0)
+}
+function ClickCenter($r, [switch]$right) { Click (($r.Left + $r.Right) / 2) (($r.Top + $r.Bottom) / 2) -right:$right }
+function Elements($title, $type) {
+  $root = [Windows.Automation.AutomationElement]::FromHandle((Find $title))
+  $condition = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ControlTypeProperty, $type)
+  $root.FindAll([Windows.Automation.TreeScope]::Descendants, $condition)
+}
+function ClickElement($title, $type, $match) {
+  $element = Elements $title $type | Where-Object { $_.Current.Name -like $match } | Select-Object -First 1
+  if (-not $element) { throw "No element '$match' in '$title'" }
+  $r = $element.Current.BoundingRectangle
+  Click ($r.X + [Math]::Min(20, $r.Width / 2)) ($r.Y + $r.Height / 2)
+}
+# Screenshots also go to the log as base64, readable even when artifact uploads fail.
+function Shot($name) {
+  $bitmap = [System.Drawing.Bitmap]::new($screen.Width, $screen.Height)
+  [System.Drawing.Graphics]::FromImage($bitmap).CopyFromScreen($screen.Location, [System.Drawing.Point]::Empty, $screen.Size)
+  New-Item -ItemType Directory -Force screenshots | Out-Null
+  $file = "$PWD/screenshots/$name.jpg"
+  $bitmap.Save($file, [System.Drawing.Imaging.ImageFormat]::Jpeg)
+  Write-Host "SHOT:${name}:$([Convert]::ToBase64String([IO.File]::ReadAllBytes($file)))"
+}
+
+$games = 'Các trận NBA'; $settings = 'Cài đặt NBA Widget'; $widget = 'NBA Widget'
+$types = [Windows.Automation.ControlType]
+$app = Start-Process publish/NbaWidget.exe -PassThru
+try {
+  WaitFor 'widget appears' { Shown $widget }
+  Start-Sleep 6 # first scores
+  $bar = Rect ([W]::FindWindow('Shell_TrayWnd', [NullString]::Value))
+  $place = Rect (Find $widget)
+  "Taskbar: $(Text $bar)"; "Widget:  $(Text $place)"
+  if ($place.Top -ne $bar.Top -or $place.Bottom -ne $bar.Bottom -or $place.Left -lt $bar.Left -or $place.Right -gt $bar.Right) {
+    throw 'Widget is not on the taskbar'
+  }
+
+  ClickCenter $place
+  WaitFor 'left click opens the games list' { Shown $games }
+  Start-Sleep 1
+  $list = Rect (Find $games)
+  "List:    $(Text $list)"
+  if ($list.Bottom -gt $bar.Top -or $list.Top -lt 0 -or $list.Right -gt $screen.Width) { throw 'Games list is off screen or covers the taskbar' }
+  $rows = @(Elements $games $types::Button | Where-Object { $_.Current.Name -like '*, *' })
+  "Rows:    $($rows.Count)"
+  if ($rows.Count -gt 0) {
+    ClickElement $games $types::Button '*, *'
+    WaitFor 'clicking a game pins it' { @(Elements $games $types::Button | Where-Object { $_.Current.Name -like '*Đang ghim' }).Count -eq 1 }
+  }
+  Shot 'games'
+  ClickCenter (Rect (Find $widget))
+  WaitFor 'clicking the widget again closes the list' { -not (Shown $games) }
+
+  ClickCenter (Rect (Find $widget))
+  WaitFor 'list reopens' { Shown $games }
+  ClickElement $games $types::Button 'Cài đặt*'
+  WaitFor 'settings open and the list closes' { (Shown $settings) -and -not (Shown $games) }
+  Start-Sleep 1
+  ClickElement $settings $types::CheckBox 'Los Angeles Lakers'
+  WaitFor 'favorite is saved' { (Test-Path $settingsFile) -and (Get-Content $settingsFile -Raw | ConvertFrom-Json).FavoriteTeams -contains 'LAL' }
+  ClickElement $settings $types::CheckBox 'Chạy cùng Windows'
+  WaitFor 'startup entry is written' { (Get-ItemProperty $runKey).NbaWidget -like '*NbaWidget.exe*' }
+  ClickElement $settings $types::CheckBox 'Chạy cùng Windows'
+  WaitFor 'startup entry is removed' { -not (Get-ItemProperty $runKey).PSObject.Properties['NbaWidget'] }
+  ClickElement $settings $types::RadioButton 'Bên trái*'
+  WaitFor 'widget moves to the left' { (Rect (Find $widget)).Left -eq $bar.Left }
+  Shot 'settings'
+
+  ClickCenter (Rect (Find $widget)) -right
+  Start-Sleep 1
+  Shot 'menu'
+  [System.Windows.Forms.SendKeys]::SendWait('{ESC}')
+
+  $form = [System.Windows.Forms.Form]@{ FormBorderStyle = 'None'; StartPosition = 'Manual'; Bounds = $screen; TopMost = $true }
+  $form.Show(); $form.Activate(); [System.Windows.Forms.Application]::DoEvents()
+  Click 500 300
+  WaitFor 'widget hides under a full-screen app' { [System.Windows.Forms.Application]::DoEvents(); -not (Shown $widget) }
+  $form.Close(); [System.Windows.Forms.Application]::DoEvents()
+  WaitFor 'widget returns afterwards' { Shown $widget }
+
+  Stop-Process -Id $app.Id; $app.WaitForExit()
+  $app = Start-Process publish/NbaWidget.exe -PassThru
+  WaitFor 'settings survive a restart' { (Shown $widget) -and (Rect (Find $widget)).Left -eq $bar.Left }
+  if ($app.HasExited) { throw 'Widget crashed' }
+}
+finally { if (-not $app.HasExited) { Stop-Process -Id $app.Id } }
