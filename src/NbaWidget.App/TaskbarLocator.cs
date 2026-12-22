@@ -6,12 +6,12 @@ internal static class TaskbarLocator
     /// Finds the taskbar area from its left edge to the tray, in physical pixels.
     /// Returns false when the widget should be hidden.
     /// </summary>
-    public static bool TryGetSlot(out Native.RECT slot)
+    public static bool TryGetSlot(out Native.RECT slot, out Native.RECT bar)
     {
-        slot = default;
+        slot = bar = default;
         // Looked up every time because the handle changes when Explorer restarts.
         var taskbar = Native.FindWindow("Shell_TrayWnd", null);
-        if (taskbar == 0 || !Native.GetWindowRect(taskbar, out var bar)) return false;
+        if (taskbar == 0 || !Native.GetWindowRect(taskbar, out bar)) return false;
 
         var monitor = Native.MONITORINFO.Create();
         if (!Native.GetMonitorInfo(Native.MonitorFromWindow(taskbar, Native.MONITOR_DEFAULTTOPRIMARY), ref monitor))

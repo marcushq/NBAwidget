@@ -63,6 +63,18 @@ function Shot($name) {
   Write-Host "SHOT:${name}:$([Convert]::ToBase64String([IO.File]::ReadAllBytes($file)))"
 }
 
+# Compares the widget's own background with the taskbar right beside it.
+function AssertColorMatches($what) {
+  $r = Rect (Find $widget)
+  $strip = [System.Drawing.Bitmap]::new(12, 1)
+  [System.Drawing.Graphics]::FromImage($strip).CopyFromScreen($r.Right - 6, $r.Top + 3, 0, 0, $strip.Size)
+  $inside = $strip.GetPixel(2, 0); $outside = $strip.GetPixel(9, 0)
+  "Colors ($what): widget $($inside.Name), taskbar $($outside.Name)"
+  foreach ($c in 'R', 'G', 'B') {
+    if ([Math]::Abs([int]$inside.$c - [int]$outside.$c) -gt 6) { Shot 'failure'; throw "Widget color does not match the $what taskbar" }
+  }
+}
+
 $games = 'Các trận NBA'; $settings = 'Cài đặt NBA Widget'; $widget = 'NBA Widget'
 $types = [Windows.Automation.ControlType]
 $app = Start-Process publish/NbaWidget.exe -PassThru
@@ -75,6 +87,8 @@ try {
   if ($place.Top -ne $bar.Top -or $place.Bottom -ne $bar.Bottom -or $place.Left -lt $bar.Left -or $place.Right -gt $bar.Right) {
     throw 'Widget is not on the taskbar'
   }
+
+  AssertColorMatches 'default'
 
   ClickCenter $place
   WaitFor 'left click opens the games list' { Shown $games }
@@ -117,8 +131,20 @@ try {
   Shot 'menu'
   [System.Windows.Forms.SendKeys]::SendWait('{ESC}')
 
+  # Dark green accent taskbar; Explorer only picks it up when it restarts.
   Set-ItemProperty $themeKey SystemUsesLightTheme 0
-  Start-Sleep 2 # the widget notices within a second
+  Set-ItemProperty $themeKey ColorPrevalence 1
+  $accentKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Accent'
+  New-Item $accentKey -Force | Out-Null
+  Set-ItemProperty $accentKey AccentPalette ([byte[]](@(0x13, 0x30, 0x13, 0xFF) * 8)) -Type Binary
+  Set-ItemProperty $accentKey AccentColorMenu 0xFF133013 -Type DWord
+  Set-ItemProperty $accentKey StartColorMenu 0xFF133013 -Type DWord
+  Stop-Process -Name explorer -Force
+  Start-Sleep 3
+  if (-not (Get-Process explorer -ErrorAction Ignore)) { Start-Process explorer }
+  WaitFor 'widget returns after Explorer restarts' { (Shown $widget) -and (Rect (Find $widget)).Left -eq $bar.Left }
+  Start-Sleep 4
+  AssertColorMatches 'dark green'
   ClickCenter (Rect (Find $widget))
   WaitFor 'list opens in dark mode' { Shown $games }
   if ($rows.Count -gt 0) {

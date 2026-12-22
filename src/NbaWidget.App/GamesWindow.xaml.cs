@@ -20,6 +20,7 @@ public partial class GamesWindow : Window
     private readonly LogoCache _logos;
     private readonly nint _handle;
     private int _anchorRight;
+    private Theme _theme = Theme.FromSystem();
     private long _closedByClickAway;
     private List<Row> _rows = [];
 
@@ -46,7 +47,7 @@ public partial class GamesWindow : Window
     }
 
     /// <param name="anchorRight">Right edge to line up with, in physical pixels.</param>
-    public void Toggle(int anchorRight, ScoreSnapshot snapshot)
+    public void Toggle(int anchorRight, ScoreSnapshot snapshot, Theme theme)
     {
         if (IsVisible)
         {
@@ -57,7 +58,7 @@ public partial class GamesWindow : Window
         // Clicking the tray icon first takes focus away, which already closed the list; do not reopen it.
         if (Environment.TickCount64 - _closedByClickAway < 300) return;
         _anchorRight = anchorRight;
-        var theme = Theme.Current;
+        _theme = theme;
         Frame.Background = theme.Background;
         Frame.BorderBrush = theme.Border;
         Foreground = theme.Foreground;
@@ -71,7 +72,7 @@ public partial class GamesWindow : Window
     public void Render(ScoreSnapshot snapshot)
     {
         string Name(Team team) => (_rotator.IsFavorite(team) ? "★ " : "") + (team.Name.Length > 0 ? team.Name : team.Abbreviation);
-        var dark = Theme.Current.IsDark;
+        var dark = _theme.IsDark;
         var rows = _rotator.Games.Select(g => new Row(
             g.Id, Name(g.Away), Name(g.Home), g.Away.Score?.ToString() ?? "", g.Home.Score?.ToString() ?? "",
             g.DisplayStatus(TimeZoneInfo.Local, DateTimeOffset.Now),

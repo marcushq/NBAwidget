@@ -19,6 +19,8 @@ public partial class TaskbarWindow : Window
     private nint _hook;
     private nint _handle;
     private Settings _settings = new();
+    private (Color Left, Color Right)? _taskbarColor;
+    private Native.RECT _bar;
 
     public event Action? GamesRequested;
     public event Action? MenuRequested;
@@ -26,13 +28,15 @@ public partial class TaskbarWindow : Window
     /// <summary>Right edge in physical pixels; null while hidden.</summary>
     public int? RightEdge { get; private set; }
 
+    public Theme Theme { get; private set; } = Theme.FromSystem();
+
     public TaskbarWindow(GameRotator rotator, LogoCache logos)
     {
         InitializeComponent();
         _rotator = rotator;
         _logos = logos;
         _foregroundChanged = (_, _, _, _, _, _, _) => Place();
-        _placement.Tick += (_, _) => Place();
+        _placement.Tick += (_, _) => { Place(); MatchTaskbarColor(); };
         _rotation.Tick += (_, _) => { _rotator.AutoAdvance(); ShowCurrent(); };
         MouseWheel += (_, e) => Step(e.Delta > 0 ? -1 : 1);
         MouseLeftButtonUp += (_, _) => GamesRequested?.Invoke();
@@ -56,6 +60,7 @@ public partial class TaskbarWindow : Window
         _placement.Start();
         _rotation.Start();
         Place();
+        MatchTaskbarColor();
     }
 
     public void Apply(Settings settings)
@@ -101,7 +106,7 @@ public partial class TaskbarWindow : Window
 
     private void Place()
     {
-        if (!_settings.WidgetVisible || !TaskbarLocator.TryGetSlot(out var slot))
+        if (!_settings.WidgetVisible || !TaskbarLocator.TryGetSlot(out var slot, out _bar))
         {
             RightEdge = null;
             if (IsVisible) Hide();
@@ -109,13 +114,12 @@ public partial class TaskbarWindow : Window
         }
 
         // Opaque, to stay readable when the taskbar buttons reach under the widget.
-        var theme = Theme.Current;
-        TextElement.SetForeground(Root, theme.Foreground);
-        Background = theme.Background;
+        TextElement.SetForeground(Root, Theme.Foreground);
+        Background = Theme.Bar;
         if (_rotator.Current is { } game)
         {
-            AwayLogo.Source = _logos.Get(game.Away, theme.IsDark);
-            HomeLogo.Source = _logos.Get(game.Home, theme.IsDark);
+            AwayLogo.Source = _logos.Get(game.Away, Theme.IsDark);
+            HomeLogo.Source = _logos.Get(game.Home, Theme.IsDark);
         }
         if (!IsVisible) Show();
 
@@ -126,6 +130,21 @@ public partial class TaskbarWindow : Window
         RightEdge = left + width;
         Native.SetWindowPos(_handle, Native.HWND_TOPMOST, left, slot.Top, width, slot.Bottom - slot.Top,
             Native.SWP_NOACTIVATE);
+    }
+
+    private void MatchTaskbarColor()
+    {
+        if (!IsVisible)
+        {
+            _taskbarColor = null;
+            Theme = Theme.FromSystem();
+            return;
+        }
+        if (!Native.GetWindowRect(_handle, out var widget) ||
+            TaskbarColor.Sample(widget, _bar) is not { } color || color == _taskbarColor) return;
+        _taskbarColor = color;
+        Theme = Theme.FromColors(color.Left, color.Right);
+        Place();
     }
 
     protected override void OnClosed(EventArgs e)

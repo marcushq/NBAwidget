@@ -76,7 +76,7 @@ public partial class App : Application
         _tray?.Render(_snapshot);
     }
 
-    private void ToggleGames() => _gamesWindow?.Toggle(_widget?.RightEdge ?? int.MaxValue, _snapshot);
+    private void ToggleGames() => _gamesWindow?.Toggle(_widget?.RightEdge ?? int.MaxValue, _snapshot, _widget?.Theme ?? Theme.FromSystem());
 
     private void ShowSettings()
     {
