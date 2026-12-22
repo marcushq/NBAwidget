@@ -89,6 +89,7 @@ try {
   Shot 'games'
   ClickCenter (Rect (Find $widget))
   WaitFor 'clicking the widget again closes the list' { -not (Shown $games) }
+  Start-Sleep -Milliseconds 500 # clicks within 300 ms of closing are ignored on purpose
 
   ClickCenter (Rect (Find $widget))
   WaitFor 'list reopens' { Shown $games }
