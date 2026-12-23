@@ -13,6 +13,8 @@ use objc2_quartz_core::{CALayer, CATransaction};
 
 /// Distance to the menu bar and the screen's edges.
 const GAP: f64 = 8.0;
+/// Room beside and below the glass for the shadow it draws itself. Above it there is only the gap.
+const SHADOW: f64 = 32.0;
 /// Drawn over the glass, so that the text can be read whatever is behind it.
 const SHADE: u32 = 0x660A_0A0A;
 
@@ -28,6 +30,12 @@ define_class!(
         #[unsafe(method(canBecomeKeyWindow))]
         fn can_become_key(&self) -> bool {
             true
+        }
+
+        // Only clicks beside the glass, on its shadow, get here.
+        #[unsafe(method(mouseDown:))]
+        fn mouse_down(&self, _: &NSEvent) {
+            dispatch(Event::ClickAway(id(self)));
         }
 
         #[unsafe(method(resignKeyWindow))]
@@ -60,6 +68,10 @@ define_class!(
         fn accepts_first_mouse(&self, _: Option<&NSEvent>) -> bool {
             true
         }
+
+        // Otherwise the window would take it for a click beside the glass.
+        #[unsafe(method(mouseDown:))]
+        fn mouse_down(&self, _: &NSEvent) {}
 
         #[unsafe(method(mouseUp:))]
         fn mouse_up(&self, event: &NSEvent) {
@@ -153,7 +165,7 @@ pub struct PanelWindow {
     window: Retained<Window>,
     view: Retained<View>,
     layer: Retained<CALayer>,
-    glass: bool,
+    glass: Option<Retained<NSGlassEffectView>>,
     /// Closes the panel on a click in another program, also one that does not take the focus.
     monitor: Option<Retained<AnyObject>>,
     /// The item in the menu bar, on the screen, and the part of that screen that is free.
@@ -195,8 +207,7 @@ impl PanelWindow {
         view.addTrackingArea(&area);
         // Macs before version 26 have no glass, and some people turn see-through things off.
         let see_through = !NSWorkspace::sharedWorkspace().accessibilityDisplayShouldReduceTransparency();
-        let glass = see_through && AnyClass::get(c"NSGlassEffectView").is_some();
-        if glass {
+        let glass = (see_through && AnyClass::get(c"NSGlassEffectView").is_some()).then(|| {
             let glass = NSGlassEffectView::new(mtm);
             glass.setCornerRadius(WINDOW_RADIUS as f64);
             // The text is white, so the glass stays dark also over bright windows.
@@ -204,9 +215,13 @@ impl PanelWindow {
             glass.setAppearance(NSAppearance::appearanceNamed(unsafe { NSAppearanceNameDarkAqua }).as_deref());
             view.setAutoresizingMask(NSAutoresizingMaskOptions::ViewWidthSizable | NSAutoresizingMaskOptions::ViewHeightSizable);
             glass.setContentView(Some(&view));
-            window.setContentView(Some(&glass));
-            window.setHasShadow(false); // the Mac would give the glass a shadow with square corners
-        } else {
+            let around = NSView::new(mtm);
+            around.addSubview(&glass);
+            window.setContentView(Some(&around));
+            window.setHasShadow(false); // it would have square corners
+            glass
+        });
+        if glass.is_none() {
             window.setContentView(Some(&view));
         }
         window.makeFirstResponder(Some(&view));
@@ -237,7 +252,7 @@ impl PanelWindow {
 
     /// What to draw over the glass, if there is any.
     pub fn glass(&self) -> Option<u32> {
-        self.glass.then_some(SHADE)
+        self.glass.as_ref().map(|_| SHADE)
     }
 
     /// The greatest possible height, at 100% scale.
@@ -263,7 +278,17 @@ impl PanelWindow {
         let (left, right) = (self.screen.origin.x + GAP, self.screen.origin.x + self.screen.size.width - GAP - width);
         let x = (self.anchor.origin.x + (self.anchor.size.width - width) / 2.0).min(right).max(left);
         let top = self.screen.origin.y + self.screen.size.height - GAP;
-        let frame = NSRect::new(NSPoint::new(x.round(), top - height), NSSize::new(width, height));
+        let mut frame = NSRect::new(NSPoint::new(x.round(), top - height), NSSize::new(width, height));
+        if let Some(glass) = &self.glass {
+            let inside = NSRect::new(NSPoint::new(SHADOW, SHADOW), frame.size);
+            if glass.frame() != inside {
+                glass.setFrame(inside);
+            }
+            frame.origin.x -= SHADOW;
+            frame.origin.y -= SHADOW;
+            frame.size.width += 2.0 * SHADOW;
+            frame.size.height += SHADOW + GAP;
+        }
         let resized = self.window.frame() != frame;
         if resized {
             self.window.setFrame_display(frame, false);

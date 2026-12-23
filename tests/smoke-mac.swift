@@ -55,6 +55,8 @@ func panel() -> CGRect? {
     let windows = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as! [[String: Any]]
     return windows.filter { $0["kCGWindowOwnerPID"] as? Int32 == app.processIdentifier }
         .compactMap { CGRect(dictionaryRepresentation: $0["kCGWindowBounds"] as! CFDictionary) }.first { $0.height > 300 }
+        // Glass has room for its shadow around it.
+        .map { $0.width > 400 ? CGRect(x: $0.minX + 32, y: $0.minY + 8, width: $0.width - 64, height: $0.height - 40) : $0 }
 }
 func mouse(_ type: CGEventType, _ at: CGPoint, _ button: CGMouseButton = .left) {
     CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: at, mouseButton: button)!.post(tap: .cghidEventTap)
@@ -95,8 +97,8 @@ func scroll(_ points: Int32) {
     CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: points, wheel2: 0, wheel3: 0)!.post(tap: .cghidEventTap)
 }
 /// The pixels of the panel as shown right now.
-func picture() -> [UInt8] {
-    let r = panel()!, file = "/tmp/part.png"
+func picture(_ part: CGRect? = nil) -> [UInt8] {
+    let r = part ?? panel()!, file = "/tmp/part.png"
     run("/usr/sbin/screencapture", ["-x", "-R", "\(r.minX),\(r.minY),\(r.width),\(r.height)", file])
     let image = NSBitmapImageRep(data: FileManager.default.contents(atPath: file)!)!
     return Array(UnsafeBufferPointer(start: image.bitmapData!, count: image.bytesPerRow * image.pixelsHigh))
@@ -238,7 +240,11 @@ pause(3)
 shot("live")
 mouse(.mouseMoved, CGPoint(x: panel()!.minX + 250, y: panel()!.minY + 24))
 wallpaper("white", [.white])
-if picture()[0..<3].contains(where: { $0 < 250 }) { fail("nothing is drawn outside the round corners") }
+let corner = panel()!
+let inside = picture(CGRect(x: corner.minX + 1, y: corner.maxY - 2, width: 1, height: 1))[0]
+let outside = picture(CGRect(x: corner.minX - 2, y: corner.maxY + 1, width: 1, height: 1))[0]
+say("Item: beside the round corner \(inside), farther out \(outside)")
+if abs(Int(inside) - Int(outside)) > 8 { fail("the corners have no square edge") }
 shot("white")
 wallpaper("colors", [.systemRed, .systemYellow, .systemGreen, .systemBlue, .systemPurple, .white])
 shot("colors")
@@ -249,6 +255,8 @@ checkScrolling("on Retina")
 clickPanel(356, 24) // hits the gear only if the coordinates are right
 clickPanel(99, 228)
 waitFor("clicks hit the right place on Retina") { (settings()["FavoriteTeams"] as? [String]) == [] }
+click(CGPoint(x: panel()!.minX - 10, y: panel()!.midY))
+waitFor("a click right beside the glass closes it") { panel() == nil }
 if !app.isRunning { fail("the program still runs") }
 app.terminate()
 say("DONE")
