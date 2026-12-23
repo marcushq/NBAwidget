@@ -803,7 +803,12 @@ impl<'a> Pen<'a> {
             }
             self.text(&team.record, &self.fonts.small, self.colors.soft, left, top + 86.0, right - left, 16.0, align);
         }
-        self.status(game, left + 128.0, top + 26.0, right - left - 256.0, 1);
+        if game.state == State::Scheduled {
+            let start = game.display_status(to_local(game.start), now().0);
+            self.text(&start, &self.fonts.strong_score, self.colors.text, left + 68.0, top + 26.0, right - left - 136.0, 24.0, 1);
+        } else {
+            self.status(game, left + 128.0, top + 26.0, right - left - 256.0, 1);
+        }
     }
 
     fn periods(&self, game: &Game, top: f32) {
