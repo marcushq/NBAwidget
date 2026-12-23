@@ -1,5 +1,7 @@
 # Drives the published widget with real mouse input and checks the result.
+# 'real' uses the release build and today's games, 'states' the debug build and games from a file.
 # It changes the user's widget settings and startup entry, so it only runs on CI.
+param([ValidateSet('real', 'states')][string]$Part = 'real')
 $ErrorActionPreference = 'Stop'
 if (-not $env:CI) { throw 'This script changes user settings; it is meant for CI only.' }
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing, UIAutomationClient, UIAutomationTypes
@@ -82,8 +84,10 @@ function AssertColorMatches($what) {
 }
 
 $games = 'NbaWidget.Games'; $widget = 'NbaWidget.Taskbar'
-$app = Start-Process publish/NbaWidget.exe -PassThru
+$app = $null
 try {
+  if ($Part -eq 'real') {
+  $app = Start-Process publish/NbaWidget.exe -PassThru
   WaitFor 'widget appears' { Shown $widget }
   Start-Sleep 6 # first scores
   $bar = Rect ([W]::FindWindow('Shell_TrayWnd', [NullString]::Value))
@@ -247,9 +251,12 @@ try {
   $app = Start-Process publish/NbaWidget.exe -PassThru
   WaitFor 'settings survive a restart' { (Shown $widget) -and (Rect (Find $widget)).Left -eq $bar.Left }
   if ($app.HasExited) { throw 'Widget crashed' }
-  Stop-Process -Id $app.Id; $app.WaitForExit()
+  exit 0 # the program is stopped below
+  }
 
   # Every state of a game, with Los Angeles followed. The debug build takes its scores from a file.
+  New-Item -ItemType Directory -Force (Split-Path $settingsFile) | Out-Null
+  Set-Content $settingsFile '{"FavoriteTeams":["LAL"],"Side":"Left"}'
   $env:NBAWIDGET_SCORES = "$PWD/scores.json"
   $feed = Get-Content tests/fixtures/espn-scoreboard.json -Raw -Encoding utf8
   Set-Content $env:NBAWIDGET_SCORES $feed
@@ -261,6 +268,11 @@ try {
   Start-Sleep 2
   $list = Rect (Find $games)
   Shot 'states'
+  ClickPanel 100 316 # the game that has not started
+  Start-Sleep 1
+  Shot 'upcoming'
+  ClickPanel 100 316
+  Start-Sleep 1
   function Light { # beside the home score of the followed team's game, inside its light
     $r = Rect (Find $games); $dot = [System.Drawing.Bitmap]::new(1, 1)
     [System.Drawing.Graphics]::FromImage($dot).CopyFromScreen($r.Left + 209, $r.Top + 132, 0, 0, $dot.Size)
@@ -304,6 +316,10 @@ try {
   ClickControl 118 24
   Start-Sleep 2
   Shot 'favorite'
+  [void][W]::SetCursorPos($list.Left + 100, $list.Top + 300); Start-Sleep -Milliseconds 200
+  foreach ($i in 1..12) { [W]::mouse_event(0x800, 0, 0, -120, 0) }
+  Start-Sleep 1
+  Shot 'scrolled'
   ClickControl 44 24
 
   Set-Content $env:NBAWIDGET_SCORES '{"events":[]}'
@@ -321,4 +337,4 @@ try {
   AssertSamePlace 'every state'
   if ($app.HasExited) { throw 'Widget crashed' }
 }
-finally { if (-not $app.HasExited) { Stop-Process -Id $app.Id } }
+finally { if ($app -and -not $app.HasExited) { Stop-Process -Id $app.Id } }

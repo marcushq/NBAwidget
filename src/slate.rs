@@ -32,6 +32,10 @@ impl Slate {
         self.pinned.as_ref() == Some(&game.id)
     }
 
+    pub fn has_pin(&self) -> bool {
+        self.pinned.is_some()
+    }
+
     pub fn is_followed(&self, team: &Team) -> bool {
         self.followed.contains(&team.abbreviation)
     }

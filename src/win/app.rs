@@ -390,7 +390,7 @@ impl App {
                         self.activate(item);
                     }
                     VK_P => {
-                        if let Some(Item::Game(index) | Item::Pin(index)) = games.selected {
+                        if let Some(Item::Game(index) | Item::Pin(index)) = games.current() {
                             self.activate(Some(Item::Pin(index)));
                         }
                     }

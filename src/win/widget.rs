@@ -140,7 +140,9 @@ pub fn draw(look: &Look, fonts: &Fonts, logos: &Logos) -> Canvas {
     };
     image(x, away);
     x += logo;
-    text(x, away_name_width, &away.name, font(away), strong, 0);
+    // Without logos the names stand next to the scores.
+    let hug = logo == 0.0;
+    text(x, away_name_width, &away.name, font(away), strong, if hug { 2 } else { 0 });
     x += away_name_width;
     light(x + 6.0 * s, away_score_width - 6.0 * s, look.flash[0]);
     text(x, away_score_width, &away_score, font(away), strong, 2);
@@ -150,7 +152,7 @@ pub fn draw(look: &Look, fonts: &Fonts, logos: &Logos) -> Canvas {
     light(x, home_score_width - 6.0 * s, look.flash[1]);
     text(x, home_score_width, &home_score, font(home), strong, 0);
     x += home_score_width;
-    text(x, home_name_width, &home.name, font(home), strong, 2);
+    text(x, home_name_width, &home.name, font(home), strong, if hug { 0 } else { 2 });
     x += home_name_width + if logo > 0.0 { 2.0 * s } else { 0.0 };
     image(x, home);
     x += logo + if logo > 0.0 { 4.0 * s } else { 6.0 * s };

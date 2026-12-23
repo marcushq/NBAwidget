@@ -44,6 +44,8 @@ const HEADING: f32 = 28.0;
 const ROW: f32 = 40.0;
 /// A game with the full nicknames: that of a followed team, or one that is open.
 const LARGE: f32 = 116.0;
+/// The part of a row with the teams; the status follows.
+const ROW_TEAMS: f32 = 212.0;
 const TABS: f32 = 40.0;
 const MESSAGE: f32 = 48.0;
 const STAT_ROW: f32 = 24.0;
@@ -167,6 +169,8 @@ pub struct GamesWindow {
     scale: f32,
     /// Under the mouse or chosen with the arrow keys.
     pub selected: Option<Item>,
+    /// The last one that was; the keyboard goes on from there.
+    last: Option<Item>,
     /// Everything that can be clicked, from top to bottom, at 100% scale.
     hits: Vec<Hit>,
     page_top: f32,
@@ -208,7 +212,7 @@ impl GamesWindow {
                 0, 0, 0, 0, null_mut(), null_mut(), instance(), null())
         };
         GamesWindow {
-            window, anchor_right, scale, selected: None, hits: vec![], page_top: 0.0, page_height: 0.0, scroll: 0.0,
+            window, anchor_right, scale, selected: None, last: None, hits: vec![], page_top: 0.0, page_height: 0.0, scroll: 0.0,
             focus: false, reveal: false, heights: vec![], animation: None, mouse: (0, 0), tooltip: create_tooltip(window),
             tooltip_item: None, title: String::new(), title_of: (None, String::new()), canvas: None,
         }
@@ -300,7 +304,7 @@ impl GamesWindow {
     /// Moves the focus to the nearest control above (-1) or below (1).
     pub fn select_vertically(&mut self, step: f32) {
         let center = |r: &RectF| (r.X + r.Width / 2.0, r.Y + r.Height / 2.0);
-        let Some(current) = self.hits.iter().find(|hit| Some(hit.item) == self.selected) else {
+        let Some(current) = self.hits.iter().find(|hit| Some(hit.item) == self.current()) else {
             return self.select_next(step as isize);
         };
         let (x, y) = center(&current.area);
@@ -317,11 +321,16 @@ impl GamesWindow {
         }
     }
 
+    /// The selected control, or the last one after the mouse has moved away.
+    pub fn current(&self) -> Option<Item> {
+        self.selected.or(self.last)
+    }
+
     pub fn select_next(&mut self, step: isize) {
         if self.hits.is_empty() {
             return;
         }
-        let current = self.hits.iter().position(|hit| Some(hit.item) == self.selected);
+        let current = self.hits.iter().position(|hit| Some(hit.item) == self.current());
         let index = match current {
             Some(index) => (index as isize + step).rem_euclid(self.hits.len() as isize) as usize,
             None if step > 0 => 0,
@@ -385,6 +394,7 @@ impl GamesWindow {
         }
         self.scroll = self.scroll.clamp(0.0, (full - self.page_height).max(0.0));
         self.hits.clear();
+        self.last = self.current();
 
         let (width, height) = ((WIDTH * s) as i32, (total * s) as i32);
         let canvas = match self.canvas.take() {
@@ -717,7 +727,7 @@ impl Pen<'_> {
                 self.choice(Item::East, "Miền Đông", PADDING, !west);
                 self.choice(Item::West, "Miền Tây", PADDING + 96.0, *west);
                 for (index, (name, hint, right, width)) in
-                    [("Thắng–Thua", RECORD_HINT, WINS, 72.0), ("Cách (GB)", BEHIND_HINT, BEHIND, 62.0), ("Chuỗi", STREAK_HINT, RIGHT, 40.0)]
+                    [("Thắng–Thua", RECORD_HINT, WINS, 72.0), ("Cách (GB)", BEHIND_HINT, BEHIND, 62.0), ("Chuỗi", STREAK_HINT, STREAK, 40.0)]
                         .into_iter().enumerate()
                 {
                     let area = rect(right - width + 4.0, TOP_BAR, width, COLUMNS - 4.0);
@@ -800,6 +810,10 @@ impl Pen<'_> {
         }
     }
 
+    fn pill_width(&self, state: State, status: &str) -> f32 {
+        self.width(status, &self.fonts.small) + if state == State::Live { 22.0 } else { 12.0 }
+    }
+
     /// One look per state. `align`: 1 around x, 2 up to x.
     fn pill(&self, state: State, status: &str, x: f32, y: f32, align: i32) {
         let (color, back) = match state {
@@ -808,7 +822,7 @@ impl Pen<'_> {
             State::Finished => (SOFT, 0x1AFF_FFFF),
         };
         let dot = if state == State::Live { 10.0 } else { 0.0 };
-        let width = self.width(status, &self.fonts.small) + dot + 12.0;
+        let width = self.pill_width(state, status);
         let x = if align == 1 { x - width / 2.0 } else { x - width };
         self.fill(x, y, width, 22.0, 11.0, back);
         if dot > 0.0 {
@@ -828,22 +842,27 @@ impl Pen<'_> {
         for (index, team) in [&game.away, &game.home].into_iter().enumerate() {
             let ((strong, color), home) = (strength[index], index == 1);
             // Mirrored around the middle of the scores.
-            let place = |x: f32, width: f32| if home { LEFT + 208.0 - x - width } else { LEFT + x };
+            let place = |x: f32, width: f32| if home { LEFT + ROW_TEAMS - x - width } else { LEFT + x };
             self.team_logo(team, place(-3.0, logo::WIDTH), y + 8.0, slate);
             let font = if strong { &self.fonts.medium } else { &self.fonts.regular };
-            self.text(&team.abbreviation, font, color, place(29.0, 40.0), y, 40.0, ROW, if home { 2 } else { 0 });
+            self.text(&team.abbreviation, font, color, place(27.0, 40.0), y, 40.0, ROW, if home { 2 } else { 0 });
             let align = if home { 0 } else { 2 };
             if let Some(score) = team.score {
-                self.light(flash[index], place(66.0, 36.0), y + 8.0, 36.0, 24.0);
+                self.light(flash[index], place(67.0, 36.0), y + 8.0, 36.0, 24.0);
                 let font = if strong { &self.fonts.strong_score } else { &self.fonts.score };
-                self.text(&score.to_string(), font, color, place(66.0, 32.0), y, 32.0, ROW, align);
+                self.text(&score.to_string(), font, color, place(69.0, 32.0), y, 32.0, ROW, align);
             } else {
-                self.text(&team.record, &self.fonts.small, SOFT, place(62.0, 36.0), y, 36.0, ROW, align);
+                self.text(&team.record, &self.fonts.small, SOFT, place(59.0, 42.0), y, 42.0, ROW, align);
             }
         }
-        self.text("–", &self.fonts.small, SOFT, LEFT + 98.0, y, 12.0, ROW, 1);
-        self.text("Chi tiết", &self.fonts.small, ACCENT, RIGHT - 60.0, y, 60.0, ROW, 2);
-        self.pill(game.state, status, RIGHT - 49.0, y + 9.0, 2);
+        self.text("–", &self.fonts.small, SOFT, LEFT + ROW_TEAMS / 2.0 - 6.0, y, 12.0, ROW, 1);
+        // A long status, such as "Kết thúc 2OT", needs the room of the link; the whole row opens the game anyway.
+        let link = self.width("Chi tiết", &self.fonts.small) + 6.0;
+        let fits = self.pill_width(game.state, status) <= RIGHT - link - LEFT - ROW_TEAMS - 2.0;
+        if fits {
+            self.text("Chi tiết", &self.fonts.small, ACCENT, RIGHT - 60.0, y, 60.0, ROW, 2);
+        }
+        self.pill(game.state, status, if fits { RIGHT - link } else { RIGHT }, y + 9.0, 2);
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -871,7 +890,8 @@ impl Pen<'_> {
         }
         self.pill(game.state, status, MIDDLE, y + if scored { 81.0 } else { 45.0 }, 1);
         let Some(index) = index else { return };
-        if can_pin {
+        // Without a choice, the taskbar shows the followed team's game already.
+        if can_pin && (slate.has_pin() || slate.current().is_none_or(|current| current.id != game.id)) {
             let pinned = slate.is_pinned(game);
             let (text, label) = if pinned {
                 ("Đang theo dõi", "Đang theo dõi: bấm để thôi hiện trận này trên taskbar")
@@ -1005,6 +1025,7 @@ impl Pen<'_> {
     }
 
     fn standings(&mut self, rows: &[Row], top: f32, slate: &Slate) {
+        const NAME: f32 = PADDING + 54.0;
         let mut y = top;
         self.card(PADDING, y, INNER, rows.len() as f32 * ROW + 3.0 * HEADING + PADDING, false);
         for (index, row) in rows.iter().enumerate() {
@@ -1024,10 +1045,13 @@ impl Pen<'_> {
             if slate.is_followed(&row.team) {
                 self.fill(PADDING + 2.0, y, INNER - 4.0, ROW, BUTTON_RADIUS, HOVER);
             }
-            self.text(&(index + 1).to_string(), &self.fonts.small, SOFT, PADDING + 4.0, y, 18.0, ROW, 2);
-            self.team_logo(&row.team, PADDING + 26.0, y + 8.0, slate);
-            self.text(row.team.display_name(), &self.fonts.regular, TEXT, PADDING + 58.0, y, WINS - PADDING - 58.0, ROW, 0);
-            for (right, value) in [(WINS, &row.record), (BEHIND, &row.games_behind), (RIGHT, &row.streak)] {
+            self.text(&(index + 1).to_string(), &self.fonts.small, SOFT, PADDING + 3.0, y, 17.0, ROW, 2);
+            self.team_logo(&row.team, PADDING + 23.0, y + 8.0, slate);
+            let room = WINS - self.width(&row.record, &self.fonts.regular) - 4.0 - NAME;
+            let name = row.team.display_name();
+            let name = if self.width(name, &self.fonts.regular) <= room { name } else { &row.team.abbreviation };
+            self.text(name, &self.fonts.regular, TEXT, NAME, y, room, ROW, 0);
+            for (right, value) in [(WINS, &row.record), (BEHIND, &row.games_behind), (STREAK, &row.streak)] {
                 self.text(value, &self.fonts.regular, TEXT, right - 60.0, y, 60.0, ROW, 2);
             }
             y += ROW;
@@ -1073,6 +1097,7 @@ impl Pen<'_> {
     }
 }
 
-/// Right edges of columns of the standings; the streak ends at RIGHT.
-const WINS: f32 = RIGHT - 106.0;
-const BEHIND: f32 = RIGHT - 42.0;
+/// Right edges of the columns of the standings.
+const STREAK: f32 = RIGHT + 8.0;
+const WINS: f32 = STREAK - 106.0;
+const BEHIND: f32 = STREAK - 42.0;
