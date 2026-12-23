@@ -18,12 +18,6 @@ pub fn contrast(a: u32, b: u32) -> f32 {
     (a.max(b) + 0.05) / (a.min(b) + 0.05)
 }
 
-/// For a wide tint, which needs less contrast than a thin line but should be the color people know the team by:
-/// the first one that is not black, white or gray.
-pub fn tint(colors: &[u32]) -> Option<u32> {
-    both_tints(colors).map(|[main, _]| main)
-}
-
 /// The tints of two teams side by side. If they would look alike, one team takes its other color,
 /// preferably not a gray.
 pub fn tints(away: &[u32], home: &[u32]) -> Option<[u32; 2]> {
@@ -38,7 +32,8 @@ pub fn tints(away: &[u32], home: &[u32]) -> Option<[u32; 2]> {
         .copied()
 }
 
-/// The team's main and other color, made fit for a tint.
+/// The team's main and other color, made fit for a tint. The main one is the color people know the team by:
+/// the first that is not black, white or gray.
 fn both_tints(colors: &[u32]) -> Option<[u32; 2]> {
     let (first, second) = (*colors.first()?, *colors.get(1).unwrap_or(&colors[0]));
     let (first, second) = if !colorful(first) && colorful(second) { (second, first) } else { (first, second) };
@@ -78,8 +73,6 @@ fn colorful(color: u32) -> bool {
 
 /// How strong a tint is at its edge, from 0 to 255: the text on it must stay readable.
 pub const TINT_ALPHA: u32 = 0x58;
-/// In the low rows, where the status lies on it.
-pub const ROW_TINT_ALPHA: u32 = 0x40;
 
 /// A card on the black window.
 const BACKGROUND: u32 = 0x18_1818;
@@ -105,9 +98,9 @@ mod tests {
 
     #[test]
     fn tints_with_the_known_color() {
-        let blue = tint(colors("DAL")).unwrap(); // not the silver
+        let [blue, _] = both_tints(colors("DAL")).unwrap(); // not the silver
         assert!(blue & 0xFF > (blue >> 16 & 0xFF) + 0x40, "{blue:x}");
-        assert_eq!(tint(&[]), None);
+        assert_eq!(both_tints(&[]), None);
     }
 
     #[test]
@@ -146,7 +139,7 @@ mod tests {
 
     #[test]
     fn the_main_color_is_kept_unless_both_are_alike() {
-        let main = |team| tint(colors(team)).unwrap();
+        let main = |team| both_tints(colors(team)).unwrap()[0];
         assert_eq!(tints(colors("DAL"), colors("GS")), Some([main("DAL"), main("GS")]));
         let [toronto, washington] = tints(colors("TOR"), colors("WSH")).unwrap(); // both red
         assert_eq!(toronto, main("TOR"));

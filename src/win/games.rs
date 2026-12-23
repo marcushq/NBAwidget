@@ -786,7 +786,9 @@ impl Pen<'_> {
                 let visible = bottom > self.page.0 && y < self.page.1;
                 if visible {
                     self.card(PADDING, y, INNER, block.height, index.is_some() && self.selected == Some(item));
-                    self.team_glows(game, y, block.height, *large);
+                    if *large {
+                        self.team_glows(game, y, block.height);
+                    }
                 }
                 self.clip(y, bottom);
                 if *large {
@@ -1024,18 +1026,14 @@ impl Pen<'_> {
     }
 
     /// Each team's color from its side of the card, weak enough to keep the text readable.
-    fn team_glows(&self, game: &Game, y: f32, height: f32, large: bool) {
+    fn team_glows(&self, game: &Game, y: f32, height: f32) {
         let colors = |team: &Team| teams::colors(&team.abbreviation);
         let (Some(away), Some(home)) = (colors(&game.away), colors(&game.home)) else { return };
         let Some([away, home]) = color::tints(away, home) else { return };
-        let alpha = if large { color::TINT_ALPHA } else { color::ROW_TINT_ALPHA };
-        self.glow(away, alpha, y, height, false);
-        self.glow(home, alpha, y, height, true);
-    }
-
-    fn glow(&self, tint: u32, alpha: u32, y: f32, height: f32, from_right: bool) {
         let area = self.area(PADDING, y, INNER, height);
-        self.canvas.glow_from_edge(area, CARD_RADIUS * self.s, area.Width * 0.48, alpha << 24 | tint, from_right);
+        for (tint, from_right) in [(away, false), (home, true)] {
+            self.canvas.glow_from_edge(area, CARD_RADIUS * self.s, area.Width * 0.48, color::TINT_ALPHA << 24 | tint, from_right);
+        }
     }
 
     fn standings(&mut self, rows: &[Row], top: f32, slate: &Slate) {
@@ -1058,9 +1056,6 @@ impl Pen<'_> {
             }
             if slate.is_followed(&row.team) {
                 self.fill(PADDING + 2.0, y, INNER - 4.0, ROW, BUTTON_RADIUS, HOVER);
-                if let Some(tint) = teams::colors(&row.team.abbreviation).and_then(|colors| color::tint(colors)) {
-                    self.glow(tint, color::ROW_TINT_ALPHA, y, ROW, false);
-                }
             }
             self.text(&(index + 1).to_string(), &self.fonts.small, SOFT, PADDING + 3.0, y, 17.0, ROW, 2);
             self.team_logo(&row.team, PADDING + 23.0, y + 8.0, slate);
