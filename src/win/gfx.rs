@@ -311,8 +311,9 @@ impl Canvas {
             let mut brush = null_mut();
             GdipCreateLineBrush(&from, &to, first, second & 0x00FF_FFFF, 0, &mut brush);
             // Slower towards the end, so that no end is visible.
-            let faded = second & 0x00FF_FFFF | (second >> 24) / 4 << 24;
-            let (colors, positions) = ([first, second, faded, second & 0x00FF_FFFF], [0.0, 0.45, 0.8, 1.0]);
+            let fade = |color: u32, percent: u32| color & 0x00FF_FFFF | (color >> 24) * percent / 100 << 24;
+            let (colors, positions) =
+                ([first, fade(first, 75), fade(second, 45), fade(second, 14), fade(second, 0)], [0.0, 0.25, 0.6, 0.85, 1.0]);
             GdipSetLinePresetBlend(brush, colors.as_ptr(), positions.as_ptr(), colors.len() as i32);
             let path = round_path(area, radius);
             GdipFillPath(self.graphics, brush.cast(), path);

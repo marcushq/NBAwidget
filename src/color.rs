@@ -46,15 +46,16 @@ pub fn tint(colors: &[u32], dark: bool) -> Option<[u32; 2]> {
 pub fn tints(away: &[u32], home: &[u32], dark: bool) -> Option<[[u32; 2]; 2]> {
     let (a, h) = (tint(away, dark)?, tint(home, dark)?);
     let turned = |[first, second]: [u32; 2]| [second, first];
+    // A gray between two colors looks like dirt, and a turned team's main color is the one to avoid.
+    let clean = |[first, second]: [u32; 2], main: u32| {
+        [first, if first != main || !colorful(second) { first } else { second }]
+    };
     let options = [[a, h], [a, turned(h)], [turned(a), h], [turned(a), turned(h)]];
     let distance = |[a, h]: &[[u32; 2]; 2]| distance(a[0], h[0]);
     let differ = |option: &&[[u32; 2]; 2]| distance(option) >= DIFFERENT;
-    if differ(&&options[0]) {
-        return Some(options[0]);
-    }
-    options.iter().filter(differ).find(|[a, h]| colorful(a[0]) && colorful(h[0]))
-        .or_else(|| options.iter().max_by(|a, b| distance(a).total_cmp(&distance(b))))
-        .copied()
+    let [away, home] = if differ(&&options[0]) { options[0] } else { *options.iter().filter(differ).find(|[a, h]| colorful(a[0]) && colorful(h[0]))
+        .or_else(|| options.iter().max_by(|a, b| distance(a).total_cmp(&distance(b))))? };
+    Some([clean(away, a[0]), clean(home, h[0])])
 }
 
 /// Colors at least this far apart are told apart at a glance, even as a weak tint.
@@ -146,6 +147,10 @@ mod tests {
         };
         assert_eq!(start("DAL", "GS", false), (0x0064B1, tint(&[0xFDB927], false).unwrap()[0]));
         assert_eq!(start("TOR", "WSH", false), (0xD91244, 0x002B5C)); // both red: Washington turns blue
+        let colors = |team| crate::teams::colors(team).unwrap();
+        let [toronto, washington] = tints(colors("TOR"), colors("WSH"), false).unwrap();
+        assert_eq!(toronto, [0xD91244; 2]); // without its black
+        assert_eq!(washington, [0x002B5C; 2]); // without the red that was avoided
         assert_eq!(start("DET", "OKC", false), (0x1D428A, 0xEF3B24)); // both blue: Oklahoma City turns red
     }
 
