@@ -236,7 +236,9 @@ click(CGPoint(x: itemPlace().midX, y: itemPlace().midY))
 waitFor("the panel has the same size on Retina") { panel()?.size == first.size }
 pause(3)
 shot("live")
+mouse(.mouseMoved, CGPoint(x: panel()!.minX + 250, y: panel()!.minY + 24))
 wallpaper("white", [.white])
+if picture()[0..<3].contains(where: { $0 < 250 }) { fail("nothing is drawn outside the round corners") }
 shot("white")
 wallpaper("colors", [.systemRed, .systemYellow, .systemGreen, .systemBlue, .systemPurple, .white])
 shot("colors")

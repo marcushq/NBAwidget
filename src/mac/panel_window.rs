@@ -14,7 +14,7 @@ use objc2_quartz_core::{CALayer, CATransaction};
 /// Distance to the menu bar and the screen's edges.
 const GAP: f64 = 8.0;
 /// Drawn over the glass, so that the text can be read whatever is behind it.
-const SHADE: u32 = 0x8C0A_0A0A;
+const SHADE: u32 = 0x660A_0A0A;
 
 define_class!(
     // SAFETY: NSPanel may be subclassed, and nothing is stored here.
@@ -205,6 +205,7 @@ impl PanelWindow {
             view.setAutoresizingMask(NSAutoresizingMaskOptions::ViewWidthSizable | NSAutoresizingMaskOptions::ViewHeightSizable);
             glass.setContentView(Some(&view));
             window.setContentView(Some(&glass));
+            window.setHasShadow(false); // the Mac would give the glass a shadow with square corners
         } else {
             window.setContentView(Some(&view));
         }
