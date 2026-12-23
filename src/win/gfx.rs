@@ -53,6 +53,8 @@ pub struct Fonts {
     pub icon: Font,
     pub small_icon: Font,
     pub tiny_icon: Font,
+    /// Holds the built-in fonts.
+    own: *mut GpFontCollection,
     format: *mut GpStringFormat,
     measuring: Canvas,
 }
@@ -73,16 +75,28 @@ impl Fonts {
                 GdipCreateFont(family, size * scale, 0, PIXELS, &mut font);
                 Font(font)
             };
-            let text = family(&["Segoe UI Variable Text", "Segoe UI"]);
-            let strong = family(&["Segoe UI Variable Text Semibold", "Segoe UI Semibold", "Segoe UI"]);
+            // Inter, built in; see fonts/build.py.
+            static TEXT: &[u8] = include_bytes!("../../fonts/Text.ttf");
+            static STRONG: &[u8] = include_bytes!("../../fonts/Strong.ttf");
+            let mut own = null_mut();
+            GdipNewPrivateFontCollection(&mut own);
+            let own_family = |data: &'static [u8], name: &str, fallback: &[&str]| {
+                let mut result = null_mut();
+                GdipPrivateAddMemoryFont(own, data.as_ptr().cast(), data.len() as i32);
+                if GdipCreateFontFamilyFromName(wide(name).as_ptr(), own, &mut result) != 0 {
+                    result = family(fallback);
+                }
+                result
+            };
+            let text = own_family(TEXT, "NBA Widget Text", &["Segoe UI"]);
+            let strong = own_family(STRONG, "NBA Widget Strong", &["Segoe UI Semibold", "Segoe UI"]);
             let icons = family(&["Segoe Fluent Icons", "Segoe MDL2 Assets"]);
-            let (regular, small, semibold) = (font(text, 14.0), font(text, 12.0), font(strong, 14.0));
+            let (regular, small, semibold) = (font(text, 13.0), font(text, 12.0), font(strong, 13.0)); // as large as Segoe UI at 14
             let (score, strong_score) = (font(text, 16.0), font(strong, 16.0));
-            let display_family = family(&["Segoe UI Variable Display Semibold", "Segoe UI Semibold", "Segoe UI"]);
-            let display = font(display_family, 30.0);
+            let display = font(strong, 30.0);
             let (widget, strong_widget) = (font(text, 13.0), font(strong, 13.0));
             let (icon, small_icon, tiny_icon) = (font(icons, 16.0), font(icons, 12.0), font(icons, 10.0));
-            for family in [text, strong, icons, display_family] {
+            for family in [text, strong, icons] {
                 GdipDeleteFontFamily(family);
             }
 
@@ -93,7 +107,7 @@ impl Fonts {
             GdipSetStringFormatLineAlign(format, 1); // centered vertically
             Fonts {
                 scale, regular, semibold, small, score, strong_score, display, widget, strong_widget, icon, small_icon, tiny_icon,
-                format, measuring: Canvas::new(1, 1),
+                own, format, measuring: Canvas::new(1, 1),
             }
         }
     }
@@ -111,7 +125,10 @@ impl Fonts {
 
 impl Drop for Fonts {
     fn drop(&mut self) {
-        unsafe { GdipDeleteStringFormat(self.format) };
+        unsafe {
+            GdipDeleteStringFormat(self.format);
+            GdipDeletePrivateFontCollection(&mut self.own);
+        }
     }
 }
 
@@ -220,7 +237,9 @@ impl Canvas {
                 GdipCreateBitmapFromScan0(width, height, width * 4, PREMULTIPLIED_ARGB, bits.cast(), &mut bitmap);
                 GdipGetImageGraphicsContext(bitmap.cast(), &mut graphics);
                 GdipSetSmoothingMode(graphics, 4);
-                GdipSetTextRenderingHint(graphics, 3); // gray antialiasing: ClearType needs an opaque background
+                // Gray antialiasing, as ClearType needs an opaque background, and without squeezing letters into
+                // the pixel grid, which would make their spacing uneven.
+                GdipSetTextRenderingHint(graphics, 4);
             }
             Canvas { width, height, dc, dib, previous, bitmap, graphics }
         }

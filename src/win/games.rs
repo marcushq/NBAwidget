@@ -771,7 +771,7 @@ impl<'a> Pen<'a> {
                 self.text(&text, font, color, left + 200.0, y, 40.0, 24.0, 2);
             }
         }
-        self.status(game, PADDING + INNER - 12.0 - 88.0, top + 2.0, 88.0, 2);
+        self.status(game, PADDING + INNER - 12.0 - 96.0, top + 2.0, 96.0, 2);
     }
 
     fn large_game(&mut self, game: &Game, top: f32, flash: [u8; 2], rotator: &Rotator) {
@@ -807,7 +807,7 @@ impl<'a> Pen<'a> {
             let start = game.display_status(to_local(game.start), now().0);
             self.text(&start, &self.fonts.strong_score, self.colors.text, left + 68.0, top + 26.0, right - left - 136.0, 24.0, 1);
         } else {
-            self.status(game, left + 128.0, top + 26.0, right - left - 256.0, 1);
+            self.status(game, left + 122.0, top + 26.0, right - left - 244.0, 1);
         }
     }
 
@@ -878,7 +878,7 @@ impl<'a> Pen<'a> {
         self.card(PADDING, top, INNER, height, false);
         let left = PADDING + 12.0;
         // Position from `left` and width: thắng-bại, số trận kém đội đầu, chuỗi.
-        let columns = [(212.0, 44.0), (256.0, 40.0), (296.0, 44.0)];
+        let columns = [(226.0, 44.0), (270.0, 34.0), (304.0, 36.0)];
         for ((x, width), label) in columns.into_iter().zip(["T-B", "Kém", "Chuỗi"]) {
             self.text(label, &self.fonts.small, self.colors.soft, left + x, top, width, HEADER, 2);
         }
@@ -899,7 +899,7 @@ impl<'a> Pen<'a> {
             }
             let favorite = rotator.is_favorite(&row.team);
             self.text(&(index + 1).to_string(), &self.fonts.small, self.colors.soft, left - 2.0, y, 18.0, RANK, 2);
-            self.team(&row.team, favorite, false, left + 24.0, y + 1.0, 200.0, rotator);
+            self.team(&row.team, favorite, false, left + 22.0, y + 1.0, 212.0, rotator);
             let font = if favorite { &self.fonts.semibold } else { &self.fonts.regular };
             for ((x, width), value) in columns.into_iter().zip([&row.record, &row.games_behind, &row.streak]) {
                 self.text(value, font, self.colors.text, left + x, y, width, RANK, 2);
@@ -910,7 +910,7 @@ impl<'a> Pen<'a> {
 
     fn settings(&mut self, top: f32, favorites: &[String], on_left: bool, autostart: bool) {
         self.text("Đội yêu thích", &self.fonts.semibold, self.colors.text, PADDING + 4.0, top, INNER, 24.0, 0);
-        self.text("Khi đội yêu thích đang đấu, widget chỉ hiện trận của các đội đó.", &self.fonts.small,
+        self.text("Khi đội yêu thích đang đấu, widget chỉ hiện các trận đó.", &self.fonts.small,
             self.colors.soft, PADDING + 4.0, top + 22.0, INNER, 20.0, 0);
         for (index, (abbreviation, name)) in teams::ALL.iter().enumerate() {
             let x = PADDING + (index % TILE_COLUMNS) as f32 * TILE.0;
