@@ -1,8 +1,8 @@
 # NBAwidget
 
-Tỉ số NBA trực tiếp trên taskbar Windows 10/11.
+Tỉ số NBA trực tiếp trên taskbar Windows 10/11 và thanh menu macOS 11 trở lên.
 
-## Dùng thử
+## Dùng thử trên Windows
 
 Tải `NbaWidget-win-x64` từ lần chạy mới nhất trong tab **Actions**, giải nén rồi chạy `NbaWidget.exe` (không cần cài gì thêm).
 File chưa ký số nên SmartScreen có thể cảnh báo.
@@ -18,23 +18,36 @@ File chưa ký số nên SmartScreen có thể cảnh báo.
 
 Logo đội được tải từ ESPN một lần rồi lưu ở `%LocalAppData%\NbaWidget\logos`.
 
+## Dùng thử trên macOS
+
+Giải nén `NbaWidget-mac.zip`, kéo **NBA Widget** vào thư mục Ứng dụng (Applications) rồi mở. App chưa được Apple xác nhận nên lần đầu bị chặn: vào Cài đặt hệ thống → Quyền riêng tư & Bảo mật, kéo xuống cuối, bấm "Vẫn mở" (Open Anyway).
+
+- Tỉ số nằm trên thanh menu, không có icon ở Dock. Bấm trái mở bảng, bấm phải mở menu. Giữ ⌘ rồi kéo để đổi chỗ.
+- Bảng, bàn phím và cách theo dõi giống bản Windows. Không có lăn chuột đổi trận trên thanh menu.
+- Thanh menu chật thì macOS tự giấu bớt mục, nhất là máy có tai thỏ. Khi đó bật "Rút gọn trên thanh menu" trong Cài đặt.
+- Cài đặt lưu tại `~/Library/Application Support/NbaWidget/settings.json`, logo ở `~/Library/Caches/NbaWidget/logos`.
+
 ## Phát triển
 
-Viết bằng Rust, gọi thẳng Win32: không runtime, không thư viện giao diện. File `.exe` chỉ dùng DLL có sẵn của Windows.
+Viết bằng Rust, gọi thẳng Win32 hoặc AppKit: không runtime, không thư viện giao diện ngoài những gì hệ điều hành có sẵn.
 
 ```bash
 cargo test --lib                                        # chạy ở đâu cũng được
 cargo build --release --target x86_64-pc-windows-gnu    # build được cả trên Windows lẫn Linux (cần mingw-w64)
+mac/bundle.sh                                           # tạo app cho cả hai loại chip, phải chạy trên Mac
 ```
 
-- `src/*.rs`: đọc API, nhịp cập nhật, chọn trận hiển thị, cài đặt. Không phụ thuộc Windows nên test được.
-- `src/win/`: cửa sổ trên taskbar, bảng (trận đấu, xếp hạng, cài đặt), icon khay, mạng (WinHTTP), vẽ (GDI+).
+- `src/lib.rs` và các file nó khai báo: đọc API, nhịp cập nhật, chọn trận hiển thị, cài đặt. Không phụ thuộc hệ điều hành nên test được.
+- `src/app.rs`, `panel.rs`, `logos.rs`, `worker.rs`: trạng thái app, bảng, logo, luồng mạng. Dùng chung cho cả hai hệ.
+- `src/win/`: taskbar, icon khay, cửa sổ, mạng (WinHTTP), vẽ (GDI+).
+- `src/mac/`: thanh menu, cửa sổ, mạng (NSURLSession), vẽ (Core Graphics, Core Text).
 - `tests/smoke.ps1`, `tests/memory.ps1`: bấm thử app thật và đo RAM, chạy trên GitHub Actions. Build lỗi nếu vượt 10 MB.
+- `tests/smoke-mac.swift`: bấm thử app thật trên Mac. Phút chạy máy Mac đắt hơn nên `mac.yml` chỉ tự chạy khi sửa phần Mac; sửa phần dùng chung thì bấm chạy tay.
 
 Dữ liệu lấy từ API không chính thức của ESPN, có thể thay đổi bất cứ lúc nào.
 
 ## Giới hạn hiện tại
 
-Chỉ hiện trên taskbar ngang của màn hình chính. Widget tự tìm chỗ trống giữa các nút trên taskbar và thu gọn khi chật: bỏ logo, rồi bỏ trạng thái. Chỉ khi taskbar đầy hẳn nó mới che nút.
+Windows: chỉ hiện trên taskbar ngang của màn hình chính. Widget tự tìm chỗ trống giữa các nút trên taskbar và thu gọn khi chật: bỏ logo, rồi bỏ trạng thái. Chỉ khi taskbar đầy hẳn nó mới che nút.
 
 Font chữ: [Inter](https://github.com/rsms/inter), rút gọn và nhúng sẵn trong app, theo giấy phép SIL OFL (`fonts/OFL.txt`).
