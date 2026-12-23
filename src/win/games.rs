@@ -10,7 +10,7 @@ use nbacore::details::{Details, Player};
 use nbacore::game::{Game, LocalTime, State, Team};
 use nbacore::slate::Slate;
 use nbacore::standings::Row;
-use nbacore::{logo, teams};
+use nbacore::{color, logo, teams};
 use std::ptr::{null, null_mut};
 use std::time::{Duration, Instant};
 use windows_sys::Win32::Foundation::{HWND, POINT, RECT};
@@ -653,7 +653,7 @@ impl Pen<'_> {
         let area = self.area(x + 0.5, y + 0.5, width - 1.0, 27.0);
         let fill = if self.selected == Some(item) { HOVER } else { 0 };
         self.canvas.round_rect(area, BUTTON_RADIUS * self.s, fill, Some(if on { ACCENT } else { FAINT }));
-        self.text(text, &self.fonts.small, if on { ACCENT } else { TEXT }, x, y, width, 28.0, 1);
+        self.text(text, &self.fonts.small, TEXT, x, y, width, 28.0, 1);
     }
 
     fn icon_button(&mut self, item: Item, icon: &str, label: &str, x: f32, enabled: bool) {
@@ -782,6 +782,7 @@ impl Pen<'_> {
                 let visible = bottom > self.page.0 && y < self.page.1;
                 if visible {
                     self.card(PADDING, y, INNER, block.height, index.is_some() && self.selected == Some(item));
+                    self.team_glows(game, y, block.height, *large);
                 }
                 self.clip(y, bottom);
                 if *large {
@@ -862,7 +863,7 @@ impl Pen<'_> {
         let link = self.width("Chi tiết", &self.fonts.small) + 6.0;
         let fits = self.pill_width(game.state, status) <= RIGHT - link - LEFT - ROW_TEAMS - 2.0;
         if fits {
-            self.text("Chi tiết", &self.fonts.small, ACCENT, RIGHT - 60.0, y, 60.0, ROW, 2);
+            self.text("Chi tiết", &self.fonts.small, TEXT, RIGHT - 60.0, y, 60.0, ROW, 2);
         }
         self.pill(game.state, status, if fits { RIGHT - link } else { RIGHT }, y + 9.0, 2);
     }
@@ -902,7 +903,7 @@ impl Pen<'_> {
             };
             self.button(Item::Pin(index), text, label, pinned, LEFT, y + 78.0, if pinned { 100.0 } else { 76.0 });
         }
-        self.text(if opened { "Thu gọn" } else { "Chi tiết" }, &self.fonts.small, ACCENT, RIGHT - 60.0, y + 78.0, 60.0, 28.0, 2);
+        self.text(if opened { "Thu gọn" } else { "Chi tiết" }, &self.fonts.small, TEXT, RIGHT - 60.0, y + 78.0, 60.0, 28.0, 2);
     }
 
     fn body(&mut self, game: &Game, tab: Tab, details: &Loaded<Details>, top: f32) {
@@ -1026,6 +1027,21 @@ impl Pen<'_> {
         top + (players.len() + 1) as f32 * STAT_ROW
     }
 
+    /// Each team's color from its side of the card, weak enough to keep the text readable.
+    fn team_glows(&self, game: &Game, y: f32, height: f32, large: bool) {
+        let colors = |team: &Team| teams::colors(&team.abbreviation);
+        let (Some(away), Some(home)) = (colors(&game.away), colors(&game.home)) else { return };
+        let Some([away, home]) = color::tints(away, home) else { return };
+        let alpha = if large { color::TINT_ALPHA } else { color::ROW_TINT_ALPHA };
+        self.glow(away, alpha, y, height, false);
+        self.glow(home, alpha, y, height, true);
+    }
+
+    fn glow(&self, tint: u32, alpha: u32, y: f32, height: f32, from_right: bool) {
+        let area = self.area(PADDING, y, INNER, height);
+        self.canvas.glow_from_edge(area, CARD_RADIUS * self.s, area.Width * 0.48, alpha << 24 | tint, from_right);
+    }
+
     fn standings(&mut self, rows: &[Row], top: f32, slate: &Slate) {
         const NAME: f32 = PADDING + 51.0;
         let mut y = top;
@@ -1046,6 +1062,9 @@ impl Pen<'_> {
             }
             if slate.is_followed(&row.team) {
                 self.fill(PADDING + 2.0, y, INNER - 4.0, ROW, BUTTON_RADIUS, HOVER);
+                if let Some(tint) = teams::colors(&row.team.abbreviation).and_then(|colors| color::tint(colors)) {
+                    self.glow(tint, color::ROW_TINT_ALPHA, y, ROW, false);
+                }
             }
             self.text(&(index + 1).to_string(), &self.fonts.small, SOFT, PADDING + 3.0, y, 17.0, ROW, 2);
             self.team_logo(&row.team, PADDING + 23.0, y + 8.0, slate);

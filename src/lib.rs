@@ -1,5 +1,6 @@
 //! Everything that does not touch Windows, so it can be tested anywhere.
 
+pub mod color;
 pub mod days;
 pub mod details;
 pub mod espn;
