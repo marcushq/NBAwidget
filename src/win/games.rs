@@ -5,11 +5,12 @@
 use super::gfx::{rect, Canvas, Font, Fonts};
 use super::logos::Logos;
 use super::taskbar::primary_monitor;
-use super::util::{accent, instance, now, to_local, wide};
+use super::widget::glow;
+use super::util::{accent, animations_on, instance, now, to_local, wide};
 use nbacore::game::{Game, State, Team};
 use nbacore::rotator::Rotator;
 use nbacore::standings::Row;
-use nbacore::{logo, teams};
+use nbacore::{color, logo, teams};
 use std::ptr::{null, null_mut};
 use std::time::Instant;
 use windows_sys::Win32::Foundation::{HWND, POINT, RECT};
@@ -22,7 +23,12 @@ pub const CLASS: &str = "NbaWidget.Games";
 const WIDTH: f32 = 380.0;
 const PADDING: f32 = 8.0;
 const INNER: f32 = WIDTH - 2.0 * PADDING;
-const GAME: f32 = 56.0; // of which 4 between cards
+const CARD: f32 = 52.0;
+const LARGE_CARD: f32 = 112.0;
+const CARD_GAP: f32 = 4.0;
+/// The parts of an opened card.
+const PERIODS: f32 = 76.0;
+const LEADERS: f32 = 104.0;
 /// Also the space for each group's name in the standings.
 const HEADER: f32 = 28.0;
 const RANK: f32 = 26.0;
@@ -38,14 +44,18 @@ const FOOTER: f32 = 48.0;
 const ICON_BACK: &str = "\u{E76B}";
 const ICON_FORWARD: &str = "\u{E76C}";
 const ICON_SETTINGS: &str = "\u{E713}";
+const ICON_OPEN: &str = "\u{E70D}";
+const ICON_CLOSE: &str = "\u{E70E}";
 const ICON_PIN: &str = "\u{E718}";
 const ICON_UNPIN: &str = "\u{E77A}";
 const ICON_STAR: &str = "\u{E735}";
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Item {
-    /// Index into the games of the current day.
+    /// Index into the games on screen.
     Game(usize),
+    /// The pin of that game.
+    Pin(usize),
     /// Index into all teams.
     Team(usize),
     SideSwitch,
@@ -62,8 +72,15 @@ pub enum Item {
 }
 
 pub enum Page<'a> {
-    /// `pinnable`: only games of the current day can be shown on the taskbar.
-    Games { games: &'a [Game], pinnable: bool },
+    Games {
+        games: &'a [Game],
+        /// Shown first and large. Only for the current day, whose games can also be pinned to the taskbar.
+        featured: Option<usize>,
+        /// The id of the game that shows its details.
+        opened: Option<&'a str>,
+        /// How brightly the away and home score of a game are lit up, from 0 to 100.
+        flash: &'a dyn Fn(&Game) -> [u8; 2],
+    },
     Standings { rows: &'a [Row], west: bool },
     Settings { favorites: &'a [String], on_left: bool, autostart: bool },
 }
@@ -112,6 +129,8 @@ pub struct GamesWindow {
     scroll: f32,
     /// Chosen with the keyboard, which needs a visible focus.
     focus: bool,
+    /// Bring the selected game into view, as its card has grown.
+    pub reveal: bool,
     /// Last seen on the screen.
     mouse: (i32, i32),
     tooltip: HWND,
@@ -155,16 +174,15 @@ impl GamesWindow {
         }
         GamesWindow {
             window, anchor_right, scale, acrylic, selected: None, hits: vec![], page_height: 0.0, scroll: 0.0,
-            focus: false, mouse: (0, 0), tooltip: create_tooltip(window, dark), tooltip_item: None, title: String::new(), canvas: None,
+            focus: false, reveal: false, mouse: (0, 0), tooltip: create_tooltip(window, dark), tooltip_item: None, title: String::new(), canvas: None,
         }
     }
 
     /// Slides in from the taskbar, unless animations are turned off in Windows.
     pub fn show(&self) {
-        let mut animate = 0;
+        let animate = animations_on();
         let mut target = RECT { left: 0, top: 0, right: 0, bottom: 0 };
         unsafe {
-            SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, (&mut animate as *mut i32).cast(), 0);
             GetWindowRect(self.window, &mut target);
             let from_top = primary_monitor().is_some_and(|m| m.rcWork.top > m.rcMonitor.top);
             let distance = 24.0 * self.scale * if from_top { -1.0 } else { 1.0 };
@@ -173,13 +191,13 @@ impl GamesWindow {
                     SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
             };
             const DURATION: f32 = 0.167;
-            if animate != 0 {
+            if animate {
                 move_to(distance);
             }
             ShowWindow(self.window, SW_SHOW);
             SetForegroundWindow(self.window);
             self.paint();
-            if animate != 0 {
+            if animate {
                 let start = Instant::now();
                 loop {
                     DwmFlush(); // waits for the next screen refresh, however fast the screen is
@@ -208,7 +226,8 @@ impl GamesWindow {
         let in_page = y < PADDING + self.page_height;
         self.hits.iter()
             .filter(|hit| hit.in_page == in_page) // the page can be scrolled below the controls
-            .find(|Hit { area: r, .. }| x >= r.X && x < r.X + r.Width && y >= r.Y && y < r.Y + r.Height)
+            // The last one, because a pin lies on top of its card.
+            .rfind(|Hit { area: r, .. }| x >= r.X && x < r.X + r.Width && y >= r.Y && y < r.Y + r.Height)
             .map(|hit| hit.item)
     }
 
@@ -248,6 +267,9 @@ impl GamesWindow {
         let (x, y) = center(&current.area);
         let distance = |hit: &Hit| {
             let (other_x, other_y) = center(&hit.area);
+            if matches!(hit.item, Item::Pin(_)) {
+                return None; // reached with Tab, or P for the selected game
+            }
             let rows = (other_y - y) * step;
             // Any control in the next row is closer than one further on.
             (rows > 4.0).then_some(rows * 100.0 + (other_x - x).abs())
@@ -285,8 +307,12 @@ impl GamesWindow {
     pub fn draw(&mut self, content: &Content, fonts: &Fonts, logos: &mut Logos) {
         let Some(monitor) = primary_monitor() else { return };
         let (work, s, gap) = (monitor.rcWork, self.scale, 12.0);
+        let cards = match &content.page {
+            Page::Games { games, featured, opened, .. } => lay_out(games, *featured, *opened),
+            _ => vec![],
+        };
         let full = match &content.page {
-            Page::Games { games, .. } if !games.is_empty() => games.len() as f32 * GAME - 4.0,
+            Page::Games { .. } if !cards.is_empty() => cards.last().map_or(0.0, |card| card.top + card.height),
             Page::Standings { rows, .. } if !rows.is_empty() => HEADER + rows.len() as f32 * RANK + 2.0 * HEADER + 6.0,
             Page::Settings { .. } => {
                 SETTINGS_TOP + teams::ALL.len().div_ceil(TILE_COLUMNS) as f32 * TILE.1 + 4.0 + 2.0 * SWITCH
@@ -296,7 +322,13 @@ impl GamesWindow {
         // The settings have nothing to navigate.
         let navigation = if matches!(content.page, Page::Settings { .. }) { PADDING } else { NAVIGATION };
         let room = (work.bottom - work.top) as f32 / s - 2.0 * gap - PADDING - navigation - FOOTER;
-        self.page_height = full.min(room.max(GAME));
+        self.page_height = full.min(room.max(CARD));
+        if std::mem::take(&mut self.reveal) {
+            let selected = cards.iter().find(|c| matches!(self.selected, Some(Item::Game(i) | Item::Pin(i)) if i == c.index));
+            if let Some(card) = selected {
+                self.scroll = self.scroll.clamp((card.top + card.height - self.page_height).min(card.top), card.top);
+            }
+        }
         self.scroll = self.scroll.clamp(0.0, full - self.page_height);
         self.hits.clear();
 
@@ -314,19 +346,21 @@ impl GamesWindow {
         canvas.clip(Some(pen.area(0.0, PADDING, WIDTH, self.page_height)));
         let top = PADDING - self.scroll;
         match &content.page {
-            Page::Games { games, pinnable } if !games.is_empty() => {
+            Page::Games { games, featured, flash, .. } if !games.is_empty() => {
                 if content.loading {
                     (pen.colors.text, pen.colors.soft) = (pen.colors.faint, pen.colors.faint);
                 }
-                for (index, game) in games.iter().enumerate() {
-                    let y = top + index as f32 * GAME;
-                    let area = rect(PADDING, y, INNER, GAME - 4.0);
-                    if *pinnable {
-                        let label = describe(game, content.rotator);
-                        pen.hits.push(Hit { item: Item::Game(index), area, in_page: true, label, tooltip: false });
+                for card in &cards {
+                    let (game, y) = (&games[card.index], top + card.top);
+                    let label = describe(game, content.rotator);
+                    let area = rect(PADDING, y, INNER, card.height);
+                    if game.has_details() || featured.is_some() {
+                        pen.hits.push(Hit { item: Item::Game(card.index), area, in_page: true, label, tooltip: false });
                     }
-                    if y + GAME > PADDING && y < PADDING + self.page_height {
-                        pen.game(game, y, *pinnable && pen.selected == Some(Item::Game(index)), content.rotator);
+                    if y + card.height > PADDING && y < PADDING + self.page_height {
+                        pen.game(game, card, y, featured.is_some(), flash(game), content.rotator);
+                    } else if featured.is_some() {
+                        pen.pin_hit(game, card, y, content.rotator);
                     }
                 }
                 pen.colors = Colors::new(content.dark);
@@ -451,6 +485,44 @@ impl GamesWindow {
             }
         }
     }
+}
+
+/// The pin, followed by the arrow that says the card can be opened.
+fn pin_place(card: &Card, top: f32) -> (f32, f32) {
+    if card.large { (PADDING + INNER / 2.0 - 24.0, top + 78.0) } else { (PADDING + INNER - 8.0 - 48.0, top + 26.0) }
+}
+
+/// Where a game's card goes on the page.
+struct Card {
+    index: usize,
+    top: f32,
+    height: f32,
+    large: bool,
+    opened: bool,
+}
+
+fn lay_out(games: &[Game], featured: Option<usize>, opened: Option<&str>) -> Vec<Card> {
+    let others = (0..games.len()).filter(|index| Some(*index) != featured);
+    let mut top = 0.0;
+    featured.into_iter().chain(others).map(|index| {
+        let game = &games[index];
+        let (large, opened) = (Some(index) == featured, opened == Some(&*game.id) && game.has_details());
+        let mut height = if large { LARGE_CARD } else { CARD };
+        if opened {
+            height += if has_periods(game) { PERIODS } else { 0.0 } + if has_leaders(game) { LEADERS } else { 0.0 };
+        }
+        let card = Card { index, top, height, large, opened };
+        top += height + CARD_GAP;
+        card
+    }).collect()
+}
+
+fn has_periods(game: &Game) -> bool {
+    !game.away.periods.is_empty() && !game.home.periods.is_empty()
+}
+
+fn has_leaders(game: &Game) -> bool {
+    [&game.away, &game.home].iter().any(|team| team.leaders.iter().any(Option::is_some))
 }
 
 fn describe(game: &Game, rotator: &Rotator) -> String {
@@ -598,39 +670,201 @@ impl<'a> Pen<'a> {
         }
     }
 
-    fn game(&mut self, game: &Game, top: f32, hover: bool, rotator: &Rotator) {
-        self.card(PADDING, top, INNER, GAME - 4.0, hover);
+    fn game(&mut self, game: &Game, card: &Card, top: f32, pinnable: bool, flash: [u8; 2], rotator: &Rotator) {
+        let hover = matches!(self.selected, Some(Item::Game(i) | Item::Pin(i)) if i == card.index);
+        self.card(PADDING, top, INNER, card.height, hover);
+        if card.large {
+            self.large_game(game, top, flash, rotator);
+        } else {
+            self.small_game(game, top, flash, rotator);
+        }
+        self.leader_strip(game, card.large, top);
+
+        let (pin_x, y) = pin_place(card, top);
+        if game.has_details() {
+            let icon = if card.opened { ICON_CLOSE } else { ICON_OPEN };
+            self.text(icon, &self.fonts.tiny_icon, self.colors.soft, pin_x + 28.0, y, 20.0, 24.0, 1);
+        }
+        if pinnable {
+            let pinned = rotator.is_pinned(game);
+            self.pin_hit(game, card, top, rotator);
+            let on_pin = self.selected == Some(Item::Pin(card.index));
+            if on_pin {
+                self.fill(pin_x, y, 28.0, 24.0, 4.0, self.colors.hover);
+            }
+            if pinned || hover {
+                let icon = if pinned && on_pin { ICON_UNPIN } else { ICON_PIN };
+                let color = if pinned { self.colors.accent } else { self.colors.soft };
+                self.text(icon, &self.fonts.small_icon, color, pin_x, y, 28.0, 24.0, 1);
+            }
+        }
+        if card.opened {
+            let mut y = top + if card.large { LARGE_CARD } else { CARD };
+            if has_periods(game) {
+                self.periods(game, y);
+                y += PERIODS;
+            }
+            if has_leaders(game) {
+                self.leaders(game, y);
+            }
+        }
+    }
+
+    fn pin_hit(&mut self, game: &Game, card: &Card, top: f32, rotator: &Rotator) {
+        let (x, y) = pin_place(card, top);
+        let label = if rotator.is_pinned(game) { "Bỏ ghim" } else { "Ghim lên taskbar" };
+        self.hits.push(Hit {
+            item: Item::Pin(card.index), area: rect(x, y, 28.0, 24.0), in_page: true, label: label.into(), tooltip: true,
+        });
+    }
+
+    /// In a live game, the leading team's color at its edge of the card.
+    fn leader_strip(&self, game: &Game, large: bool, top: f32) {
+        let team = match (game.state, game.away_leads(), game.home_leads()) {
+            (State::Live, true, _) => &game.away,
+            (State::Live, _, true) => &game.home,
+            _ => return,
+        };
+        let Some(color) = color::visible(&team.colors, self.dark) else { return };
+        let (x, y, height) = match (large, game.home_leads()) {
+            (true, false) => (PADDING + 2.0, top + 14.0, 48.0),
+            (true, true) => (PADDING + INNER - 5.0, top + 14.0, 48.0),
+            (false, home) => (PADDING + 2.0, top + if home { 30.0 } else { 6.0 }, 16.0),
+        };
+        self.fill(x, y, 3.0, height, 1.5, 0xFF00_0000 | color);
+    }
+
+    fn light(&self, level: u8, x: f32, y: f32, width: f32, height: f32) {
+        if level > 0 {
+            self.fill(x, y, width, height, 4.0, glow(self.colors.accent, level));
+        }
+    }
+
+    /// `align`: of the text within the width.
+    fn status(&self, game: &Game, x: f32, y: f32, width: f32, align: i32) {
+        let status = game.display_status(to_local(game.start), now().0);
+        let live = game.state == State::Live;
+        let (font, color) = if live { (&self.fonts.semibold, self.colors.live) } else { (&self.fonts.regular, self.colors.soft) };
+        self.text(&status, font, color, x, y, width, 24.0, align);
+        if live {
+            let text = self.fonts.width(&status, font) / self.s;
+            let start = if align == 2 { x + width - text } else { x + (width - text) / 2.0 };
+            self.fill(start - 11.0, y + 9.0, 6.0, 6.0, 3.0, self.colors.live);
+        }
+    }
+
+    fn small_game(&mut self, game: &Game, top: f32, flash: [u8; 2], rotator: &Rotator) {
         let left = PADDING + 12.0;
         // Without a leader both teams are equally strong.
         let tied = !game.away_leads() && !game.home_leads();
-        for (line, team, leads) in [(0.0, &game.away, game.away_leads()), (1.0, &game.home, game.home_leads())] {
-            let y = top + 2.0 + line * 24.0;
+        let sides = [(&game.away, game.away_leads(), flash[0]), (&game.home, game.home_leads(), flash[1])];
+        for (line, (team, leads, flash)) in sides.into_iter().enumerate() {
+            let y = top + 2.0 + line as f32 * 24.0;
             let behind = !leads && !tied;
             self.team(team, leads, behind, left, y, 204.0, rotator);
             if let Some(score) = team.score {
                 let font = if leads { &self.fonts.strong_score } else { &self.fonts.score };
                 let color = if behind { self.colors.soft } else { self.colors.text };
-                self.text(&score.to_string(), font, color, left + 200.0, y, 40.0, 24.0, 2);
+                let text = score.to_string();
+                let width = self.fonts.width(&text, font) / self.s;
+                self.light(flash, left + 240.0 - width - 4.0, y + 1.0, width + 8.0, 22.0);
+                self.text(&text, font, color, left + 200.0, y, 40.0, 24.0, 2);
             }
         }
-        let side = PADDING + INNER - 12.0 - 88.0;
-        let status = game.display_status(to_local(game.start), now().0);
-        let live = game.state == State::Live;
-        let (font, color) = if live { (&self.fonts.semibold, self.colors.live) } else { (&self.fonts.regular, self.colors.soft) };
-        self.text(&status, font, color, side, top + 2.0, 88.0, 24.0, 2);
-        if live {
-            let start = side + 88.0 - self.fonts.width(&status, font) / self.s - 11.0;
-            self.fill(start, top + 11.0, 6.0, 6.0, 3.0, self.colors.live);
-        }
+        self.status(game, PADDING + INNER - 12.0 - 88.0, top + 2.0, 88.0, 2);
+    }
 
-        let pinned = rotator.is_pinned(game);
-        if pinned || hover {
-            let icon = if pinned && hover { ICON_UNPIN } else { ICON_PIN };
-            let color = if pinned { self.colors.accent } else { self.colors.soft };
-            self.text(icon, &self.fonts.small_icon, color, side, top + 26.0, 88.0, 24.0, 2);
-            if hover {
-                let label = if pinned { "Bỏ ghim" } else { "Ghim" };
-                self.text(label, &self.fonts.small, self.colors.soft, side, top + 26.0, 70.0, 24.0, 2);
+    fn large_game(&mut self, game: &Game, top: f32, flash: [u8; 2], rotator: &Rotator) {
+        let (left, right) = (PADDING + 12.0, PADDING + INNER - 12.0);
+        let logo_width = 2.0 * logo::WIDTH;
+        let tied = !game.away_leads() && !game.home_leads();
+        for (team, leads, flash, home) in
+            [(&game.away, game.away_leads(), flash[0], false), (&game.home, game.home_leads(), flash[1], true)]
+        {
+            let url = team.logo_url(self.dark);
+            self.logos.load(url.as_deref(), self.s);
+            if let Some(image) = self.logos.large(url.as_deref()) {
+                let x = if home { right - logo_width } else { left };
+                self.canvas.logo(image, x * self.s, (top + 14.0) * self.s, self.s * 2.0);
+            }
+            let color = if leads || tied { self.colors.text } else { self.colors.soft };
+            if let Some(score) = team.score {
+                let x = if home { right - logo_width - 68.0 } else { left + logo_width + 4.0 };
+                self.light(flash, x, top + 18.0, 64.0, 40.0);
+                self.text(&score.to_string(), &self.fonts.display, color, x, top + 18.0, 64.0, 40.0, 1);
+            }
+            let align = if home { 2 } else { 0 };
+            let name = team.nickname();
+            self.text(name, &self.fonts.semibold, color, left, top + 66.0, right - left, 20.0, align);
+            if rotator.is_favorite(team) {
+                let width = self.fonts.width(name, &self.fonts.semibold) / self.s + 5.0;
+                let x = if home { right - width - 12.0 } else { left + width };
+                self.text(ICON_STAR, &self.fonts.tiny_icon, self.colors.accent, x, top + 66.0, 14.0, 20.0, 0);
+            }
+            self.text(&team.record, &self.fonts.small, self.colors.soft, left, top + 86.0, right - left, 16.0, align);
+        }
+        self.status(game, left + 128.0, top + 26.0, right - left - 256.0, 1);
+    }
+
+    fn periods(&self, game: &Game, top: f32) {
+        let (left, right) = (PADDING + 12.0, PADDING + INNER - 12.0);
+        self.canvas.fill(self.area(left, top, right - left, 1.0 / self.s), self.colors.stroke);
+        let count = game.away.periods.len().max(game.home.periods.len()).max(4);
+        let width = ((right - left - 56.0) / count as f32).min(56.0);
+        let first = right - width * count as f32;
+        for index in 0..count {
+            let name = match index {
+                0..=3 => format!("Q{}", index + 1),
+                4 => "OT".into(),
+                _ => format!("{}OT", index - 3),
+            };
+            let x = first + index as f32 * width;
+            self.text(&name, &self.fonts.small, self.colors.soft, x, top + 6.0, width, 20.0, 2);
+            let points = [&game.away, &game.home].map(|team| team.periods.get(index).copied());
+            for line in 0..2 {
+                let y = top + 26.0 + line as f32 * 22.0;
+                // The better one of each period stands out.
+                let (font, color) = if points[line] > points[1 - line] {
+                    (&self.fonts.semibold, self.colors.text)
+                } else {
+                    (&self.fonts.regular, self.colors.soft)
+                };
+                let text = points[line].map_or("–".into(), |points| points.to_string());
+                self.text(&text, font, color, x, y, width, 22.0, 2);
+            }
+        }
+        for (line, team) in [&game.away, &game.home].into_iter().enumerate() {
+            let y = top + 26.0 + line as f32 * 22.0;
+            self.text(&team.abbreviation, &self.fonts.regular, self.colors.text, left, y, 56.0, 22.0, 0);
+        }
+    }
+
+    fn leaders(&self, game: &Game, top: f32) {
+        const LABEL: f32 = 56.0;
+        const VALUE: f32 = 28.0;
+        let (left, right) = (PADDING + 12.0, PADDING + INNER - 12.0);
+        let (middle, name) = ((left + right) / 2.0, (right - left - LABEL) / 2.0 - VALUE - 4.0);
+        self.canvas.fill(self.area(left, top, right - left, 1.0 / self.s), self.colors.stroke);
+        let title = if game.state == State::Scheduled { "Trung bình mùa này" } else { "Dẫn đầu trận" };
+        let (small, soft) = (&self.fonts.small, self.colors.soft);
+        self.text(title, small, soft, left, top + 6.0, right - left, 20.0, 1);
+        self.text(&game.away.abbreviation, small, soft, left, top + 6.0, name, 20.0, 0);
+        self.text(&game.home.abbreviation, small, soft, left, top + 6.0, right - left, 20.0, 2);
+        for (index, label) in ["Điểm", "Rebound", "Kiến tạo"].into_iter().enumerate() {
+            let y = top + 28.0 + index as f32 * 22.0;
+            self.text(label, small, soft, middle - LABEL / 2.0, y, LABEL, 22.0, 1);
+            for (team, home) in [(&game.away, false), (&game.home, true)] {
+                let Some(leader) = &team.leaders[index] else { continue };
+                // "S. Gilgeous-Alexander" loses the initial if it does not fit.
+                let fits = self.fonts.width(&leader.player, small) / self.s <= name;
+                let player = if fits { &*leader.player } else { leader.player.split_once(". ").map_or(&*leader.player, |p| p.1) };
+                let (name_x, value_x, align) = if home {
+                    (right - name, middle + LABEL / 2.0, 2)
+                } else {
+                    (left, middle - LABEL / 2.0 - VALUE, 0)
+                };
+                self.text(player, small, self.colors.text, name_x, y, name, 22.0, align);
+                self.text(&leader.value, &self.fonts.semibold, self.colors.text, value_x, y, VALUE, 22.0, 1);
             }
         }
     }

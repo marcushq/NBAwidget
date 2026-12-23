@@ -104,6 +104,13 @@ pub fn accent(dark: bool) -> u32 {
     u32::from_be_bytes([0xFF, palette[shade], palette[shade + 1], palette[shade + 2]])
 }
 
+/// Off when the user has turned off "Animation effects" in Windows.
+pub fn animations_on() -> bool {
+    let mut on = 0i32;
+    unsafe { SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, (&mut on as *mut i32).cast(), 0) };
+    on != 0
+}
+
 /// Lets the menu follow Windows' dark mode. Not documented, but the only way short of drawing the menu ourselves;
 /// where it is missing, the menu just stays light.
 pub fn allow_dark_menus() {

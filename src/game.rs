@@ -6,13 +6,30 @@ pub enum State {
     Finished,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+/// A team's best player in points, rebounds or assists.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Leader {
+    pub player: String,
+    pub value: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Team {
     pub abbreviation: String,
     pub name: String,
     /// None before tip-off and for postponed or cancelled games.
     pub score: Option<i32>,
     pub logo: Option<String>,
+    /// Without the city; may be empty.
+    pub short_name: String,
+    /// Wins and losses, as "16-12".
+    pub record: String,
+    /// The team's colors as RGB, the main one first.
+    pub colors: Vec<u32>,
+    /// Points in each period so far.
+    pub periods: Vec<u16>,
+    /// In points, rebounds and assists: of this game, or per game this season before it starts.
+    pub leaders: [Option<Leader>; 3],
 }
 
 impl Team {
@@ -20,6 +37,10 @@ impl Team {
     pub fn logo_url(&self, dark: bool) -> Option<String> {
         let url = self.logo.as_ref()?;
         Some(if dark { url.replace("/teamlogos/nba/500/", "/teamlogos/nba/500-dark/") } else { url.clone() })
+    }
+
+    pub fn nickname(&self) -> &str {
+        if self.short_name.is_empty() { self.display_name() } else { &self.short_name }
     }
 
     pub fn display_name(&self) -> &str {
@@ -57,6 +78,10 @@ impl Game {
 
     pub fn home_leads(&self) -> bool {
         matches!((self.away.score, self.home.score), (Some(a), Some(h)) if h > a)
+    }
+
+    pub fn has_details(&self) -> bool {
+        [&self.away, &self.home].iter().any(|team| !team.periods.is_empty() || team.leaders.iter().any(Option::is_some))
     }
 
     pub fn has_score(&self) -> bool {

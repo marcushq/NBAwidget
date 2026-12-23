@@ -1,231 +1,693 @@
 {
-  "events": [
-    {
-      "id": "401910159",
-      "date": "2026-12-22T00:00Z",
-      "name": "Philadelphia 76ers at Charlotte Hornets",
-      "shortName": "PHI @ CHA",
-      "status": {
-        "clock": 0.0,
-        "displayClock": "0.0",
-        "period": 4,
-        "type": {
-          "id": "3",
-          "name": "STATUS_FINAL",
-          "state": "post",
-          "completed": true,
-          "description": "Final",
-          "detail": "Final",
-          "shortDetail": "Final"
-        }
-      },
-      "competitions": [
-        {
-          "timeValid": true,
-          "competitors": [
-            {
-              "homeAway": "home",
-              "score": "107",
-              "team": {
-                "abbreviation": "CHA",
-                "displayName": "Charlotte Hornets",
-                "color": "008ca8",
-                "logo": "https://a.espncdn.com/i/teamlogos/nba/500/scoreboard/cha.png"
-              }
-            },
-            {
-              "homeAway": "away",
-              "score": "96",
-              "team": {
-                "abbreviation": "PHI",
-                "displayName": "Philadelphia 76ers",
-                "color": "1d428a",
-                "logo": "https://a.espncdn.com/i/teamlogos/nba/500/scoreboard/phi.png"
-              }
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "id": "401910167",
-      "date": "2026-12-22T03:00Z",
-      "name": "Indiana Pacers at Los Angeles Lakers",
-      "shortName": "IND @ LAL",
-      "status": {
-        "clock": 513.0,
-        "displayClock": "8:33",
-        "period": 2,
-        "type": {
-          "id": "2",
-          "name": "STATUS_IN_PROGRESS",
-          "state": "in",
-          "completed": false,
-          "description": "In Progress",
-          "detail": "8:33 - 2nd Quarter",
-          "shortDetail": "8:33 - 2nd"
-        }
-      },
-      "competitions": [
-        {
-          "timeValid": true,
-          "competitors": [
-            {
-              "homeAway": "home",
-              "score": "37",
-              "team": {
-                "abbreviation": "LAL",
-                "displayName": "Los Angeles Lakers",
-                "color": "552583",
-                "logo": "https://a.espncdn.com/i/teamlogos/nba/500/scoreboard/lal.png"
-              }
-            },
-            {
-              "homeAway": "away",
-              "score": "29",
-              "team": {
-                "abbreviation": "IND",
-                "displayName": "Indiana Pacers",
-                "color": "0c2340",
-                "logo": "https://a.espncdn.com/i/teamlogos/nba/500/scoreboard/ind.png"
-              }
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "id": "401910168",
-      "date": "2026-12-22T03:30Z",
-      "name": "Denver Nuggets at LA Clippers",
-      "shortName": "DEN @ LAC",
-      "status": {
-        "clock": 568.0,
-        "displayClock": "9:28",
-        "period": 1,
-        "type": {
-          "id": "2",
-          "name": "STATUS_IN_PROGRESS",
-          "state": "in",
-          "completed": false,
-          "description": "In Progress",
-          "detail": "9:28 - 1st Quarter",
-          "shortDetail": "9:28 - 1st"
-        }
-      },
-      "competitions": [
-        {
-          "timeValid": true,
-          "competitors": [
-            {
-              "homeAway": "home",
-              "score": "0",
-              "team": {
-                "abbreviation": "LAC",
-                "displayName": "LA Clippers",
-                "color": "12173f",
-                "logo": "https://a.espncdn.com/i/teamlogos/nba/500/scoreboard/lac.png"
-              }
-            },
-            {
-              "homeAway": "away",
-              "score": "12",
-              "team": {
-                "abbreviation": "DEN",
-                "displayName": "Denver Nuggets",
-                "color": "0e2240",
-                "logo": "https://a.espncdn.com/i/teamlogos/nba/500/scoreboard/den.png"
-              }
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "id": "401910169",
-      "date": "2026-12-23T00:00Z",
-      "name": "Toronto Raptors at Washington Wizards",
-      "shortName": "TOR @ WSH",
-      "status": {
-        "clock": 0.0,
-        "displayClock": "0.0",
-        "period": 0,
-        "type": {
-          "id": "1",
-          "name": "STATUS_SCHEDULED",
-          "state": "pre",
-          "completed": false,
-          "description": "Scheduled",
-          "detail": "Tue, December 22nd at 7:00 PM EST",
-          "shortDetail": "12/22 - 7:00 PM EST"
-        }
-      },
-      "competitions": [
-        {
-          "timeValid": true,
-          "competitors": [
-            {
-              "homeAway": "home",
-              "score": "0",
-              "team": {
-                "abbreviation": "WSH",
-                "displayName": "Washington Wizards",
-                "color": "e31837",
-                "logo": "https://a.espncdn.com/i/teamlogos/nba/500/scoreboard/wsh.png"
-              }
-            },
-            {
-              "homeAway": "away",
-              "score": "0",
-              "team": {
-                "abbreviation": "TOR",
-                "displayName": "Toronto Raptors",
-                "color": "d91244",
-                "logo": "https://a.espncdn.com/i/teamlogos/nba/500/scoreboard/tor.png"
-              }
-            }
-          ]
-        }
-      ]
+ "events": [
+  {
+   "id": "401910159",
+   "date": "2026-12-22T00:00Z",
+   "name": "Philadelphia 76ers at Charlotte Hornets",
+   "shortName": "PHI @ CHA",
+   "status": {
+    "clock": 0.0,
+    "displayClock": "0.0",
+    "period": 4,
+    "type": {
+     "id": "3",
+     "name": "STATUS_FINAL",
+     "state": "post",
+     "completed": true,
+     "description": "Final",
+     "detail": "Final",
+     "shortDetail": "Final"
     }
-  ],
-  "day": {
-    "date": "2026-12-21"
+   },
+   "competitions": [
+    {
+     "timeValid": true,
+     "competitors": [
+      {
+       "homeAway": "home",
+       "score": "107",
+       "team": {
+        "abbreviation": "CHA",
+        "displayName": "Charlotte Hornets",
+        "color": "008ca8",
+        "logo": "https://a.espncdn.com/i/teamlogos/nba/500/scoreboard/cha.png",
+        "alternateColor": "1d1060",
+        "shortDisplayName": "Hornets"
+       },
+       "records": [
+        {
+         "summary": "10-18"
+        }
+       ],
+       "linescores": [
+        {
+         "value": 27.0,
+         "displayValue": "27",
+         "period": 1
+        },
+        {
+         "value": 34.0,
+         "displayValue": "34",
+         "period": 2
+        },
+        {
+         "value": 26.0,
+         "displayValue": "26",
+         "period": 3
+        },
+        {
+         "value": 20.0,
+         "displayValue": "20",
+         "period": 4
+        }
+       ],
+       "leaders": [
+        {
+         "name": "points",
+         "leaders": [
+          {
+           "displayValue": "22",
+           "athlete": {
+            "shortName": "G. Allen"
+           }
+          }
+         ]
+        },
+        {
+         "name": "rebounds",
+         "leaders": [
+          {
+           "displayValue": "16",
+           "athlete": {
+            "shortName": "N. Reid"
+           }
+          }
+         ]
+        },
+        {
+         "name": "assists",
+         "leaders": [
+          {
+           "displayValue": "4",
+           "athlete": {
+            "shortName": "G. Allen"
+           }
+          }
+         ]
+        },
+        {
+         "name": "rating",
+         "leaders": [
+          {
+           "displayValue": "22 PTS, 6 REB",
+           "athlete": {
+            "shortName": "G. Allen"
+           }
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "homeAway": "away",
+       "score": "96",
+       "team": {
+        "abbreviation": "PHI",
+        "displayName": "Philadelphia 76ers",
+        "color": "1d428a",
+        "logo": "https://a.espncdn.com/i/teamlogos/nba/500/scoreboard/phi.png",
+        "alternateColor": "e01234",
+        "shortDisplayName": "76ers"
+       },
+       "records": [
+        {
+         "summary": "19-10"
+        }
+       ],
+       "linescores": [
+        {
+         "value": 30.0,
+         "displayValue": "30",
+         "period": 1
+        },
+        {
+         "value": 25.0,
+         "displayValue": "25",
+         "period": 2
+        },
+        {
+         "value": 16.0,
+         "displayValue": "16",
+         "period": 3
+        },
+        {
+         "value": 25.0,
+         "displayValue": "25",
+         "period": 4
+        }
+       ],
+       "leaders": [
+        {
+         "name": "points",
+         "leaders": [
+          {
+           "displayValue": "25",
+           "athlete": {
+            "shortName": "J. Brown"
+           }
+          }
+         ]
+        },
+        {
+         "name": "rebounds",
+         "leaders": [
+          {
+           "displayValue": "7",
+           "athlete": {
+            "shortName": "V. Edgecombe"
+           }
+          }
+         ]
+        },
+        {
+         "name": "assists",
+         "leaders": [
+          {
+           "displayValue": "9",
+           "athlete": {
+            "shortName": "L. James"
+           }
+          }
+         ]
+        },
+        {
+         "name": "rating",
+         "leaders": [
+          {
+           "displayValue": "21 PTS, 9 AST",
+           "athlete": {
+            "shortName": "L. James"
+           }
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
   },
-  "leagues": [
-    {
-      "calendarType": "day",
-      "calendar": [
-        "2026-12-01T08:00Z",
-        "2026-12-02T08:00Z",
-        "2026-12-03T08:00Z",
-        "2026-12-04T08:00Z",
-        "2026-12-05T08:00Z",
-        "2026-12-06T08:00Z",
-        "2026-12-07T08:00Z",
-        "2026-12-08T08:00Z",
-        "2026-12-10T08:00Z",
-        "2026-12-11T08:00Z",
-        "2026-12-12T08:00Z",
-        "2026-12-13T08:00Z",
-        "2026-12-14T08:00Z",
-        "2026-12-15T08:00Z",
-        "2026-12-16T08:00Z",
-        "2026-12-17T08:00Z",
-        "2026-12-18T08:00Z",
-        "2026-12-19T08:00Z",
-        "2026-12-20T08:00Z",
-        "2026-12-21T08:00Z",
-        "2026-12-22T08:00Z",
-        "2026-12-23T08:00Z",
-        "2026-12-25T08:00Z",
-        "2026-12-26T08:00Z",
-        "2026-12-27T08:00Z",
-        "2026-12-28T08:00Z",
-        "2026-12-29T08:00Z",
-        "2026-12-30T08:00Z",
-        "2026-12-31T08:00Z"
-      ]
+  {
+   "id": "401910167",
+   "date": "2026-12-22T03:00Z",
+   "name": "Indiana Pacers at Los Angeles Lakers",
+   "shortName": "IND @ LAL",
+   "status": {
+    "clock": 513.0,
+    "displayClock": "8:33",
+    "period": 2,
+    "type": {
+     "id": "2",
+     "name": "STATUS_IN_PROGRESS",
+     "state": "in",
+     "completed": false,
+     "description": "In Progress",
+     "detail": "8:33 - 2nd Quarter",
+     "shortDetail": "8:33 - 2nd"
     }
-  ]
+   },
+   "competitions": [
+    {
+     "timeValid": true,
+     "competitors": [
+      {
+       "homeAway": "home",
+       "score": "37",
+       "team": {
+        "abbreviation": "LAL",
+        "displayName": "Los Angeles Lakers",
+        "color": "552583",
+        "logo": "https://a.espncdn.com/i/teamlogos/nba/500/scoreboard/lal.png",
+        "alternateColor": "fdb927",
+        "shortDisplayName": "Lakers"
+       },
+       "records": [
+        {
+         "summary": "23-6"
+        }
+       ],
+       "linescores": [
+        {
+         "value": 32.0,
+         "displayValue": "32",
+         "period": 1
+        },
+        {
+         "value": 23.0,
+         "displayValue": "23",
+         "period": 2
+        }
+       ],
+       "leaders": [
+        {
+         "name": "points",
+         "leaders": [
+          {
+           "displayValue": "39",
+           "athlete": {
+            "shortName": "L. Doncic"
+           }
+          }
+         ]
+        },
+        {
+         "name": "rebounds",
+         "leaders": [
+          {
+           "displayValue": "20",
+           "athlete": {
+            "shortName": "W. Kessler"
+           }
+          }
+         ]
+        },
+        {
+         "name": "assists",
+         "leaders": [
+          {
+           "displayValue": "7",
+           "athlete": {
+            "shortName": "L. Doncic"
+           }
+          }
+         ]
+        },
+        {
+         "name": "rating",
+         "leaders": [
+          {
+           "displayValue": "39 PTS, 6 REB, 7 AST",
+           "athlete": {
+            "shortName": "L. Doncic"
+           }
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "homeAway": "away",
+       "score": "29",
+       "team": {
+        "abbreviation": "IND",
+        "displayName": "Indiana Pacers",
+        "color": "0c2340",
+        "logo": "https://a.espncdn.com/i/teamlogos/nba/500/scoreboard/ind.png",
+        "alternateColor": "ffd520",
+        "shortDisplayName": "Pacers"
+       },
+       "records": [
+        {
+         "summary": "12-17"
+        }
+       ],
+       "linescores": [
+        {
+         "value": 20.0,
+         "displayValue": "20",
+         "period": 1
+        },
+        {
+         "value": 35.0,
+         "displayValue": "35",
+         "period": 2
+        }
+       ],
+       "leaders": [
+        {
+         "name": "points",
+         "leaders": [
+          {
+           "displayValue": "23",
+           "athlete": {
+            "shortName": "A. Nesmith"
+           }
+          }
+         ]
+        },
+        {
+         "name": "rebounds",
+         "leaders": [
+          {
+           "displayValue": "9",
+           "athlete": {
+            "shortName": "I. Zubac"
+           }
+          }
+         ]
+        },
+        {
+         "name": "assists",
+         "leaders": [
+          {
+           "displayValue": "9",
+           "athlete": {
+            "shortName": "A. Nembhard"
+           }
+          }
+         ]
+        },
+        {
+         "name": "rating",
+         "leaders": [
+          {
+           "displayValue": "23 PTS",
+           "athlete": {
+            "shortName": "A. Nesmith"
+           }
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "401910168",
+   "date": "2026-12-22T03:30Z",
+   "name": "Denver Nuggets at LA Clippers",
+   "shortName": "DEN @ LAC",
+   "status": {
+    "clock": 568.0,
+    "displayClock": "9:28",
+    "period": 1,
+    "type": {
+     "id": "2",
+     "name": "STATUS_IN_PROGRESS",
+     "state": "in",
+     "completed": false,
+     "description": "In Progress",
+     "detail": "9:28 - 1st Quarter",
+     "shortDetail": "9:28 - 1st"
+    }
+   },
+   "competitions": [
+    {
+     "timeValid": true,
+     "competitors": [
+      {
+       "homeAway": "home",
+       "score": "0",
+       "team": {
+        "abbreviation": "LAC",
+        "displayName": "LA Clippers",
+        "color": "12173f",
+        "logo": "https://a.espncdn.com/i/teamlogos/nba/500/scoreboard/lac.png",
+        "alternateColor": "c8102e",
+        "shortDisplayName": "Clippers"
+       },
+       "records": [
+        {
+         "summary": "5-23"
+        }
+       ],
+       "linescores": [
+        {
+         "value": 20.0,
+         "displayValue": "20",
+         "period": 1
+        }
+       ],
+       "leaders": [
+        {
+         "name": "points",
+         "leaders": [
+          {
+           "displayValue": "13",
+           "athlete": {
+            "shortName": "A. Gordon"
+           }
+          }
+         ]
+        },
+        {
+         "name": "rebounds",
+         "leaders": [
+          {
+           "displayValue": "11",
+           "athlete": {
+            "shortName": "G. Dick"
+           }
+          }
+         ]
+        },
+        {
+         "name": "assists",
+         "leaders": [
+          {
+           "displayValue": "5",
+           "athlete": {
+            "shortName": "J. Pickett"
+           }
+          }
+         ]
+        },
+        {
+         "name": "rating",
+         "leaders": [
+          {
+           "displayValue": "11 PTS",
+           "athlete": {
+            "shortName": "C. Christie"
+           }
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "homeAway": "away",
+       "score": "12",
+       "team": {
+        "abbreviation": "DEN",
+        "displayName": "Denver Nuggets",
+        "color": "0e2240",
+        "logo": "https://a.espncdn.com/i/teamlogos/nba/500/scoreboard/den.png",
+        "alternateColor": "fec524",
+        "shortDisplayName": "Nuggets"
+       },
+       "records": [
+        {
+         "summary": "15-12"
+        }
+       ],
+       "linescores": [
+        {
+         "value": 32.0,
+         "displayValue": "32",
+         "period": 1
+        }
+       ],
+       "leaders": [
+        {
+         "name": "points",
+         "leaders": [
+          {
+           "displayValue": "23",
+           "athlete": {
+            "shortName": "R. Hachimura"
+           }
+          }
+         ]
+        },
+        {
+         "name": "rebounds",
+         "leaders": [
+          {
+           "displayValue": "11",
+           "athlete": {
+            "shortName": "D. Jones Jr."
+           }
+          }
+         ]
+        },
+        {
+         "name": "assists",
+         "leaders": [
+          {
+           "displayValue": "12",
+           "athlete": {
+            "shortName": "N. Jokic"
+           }
+          }
+         ]
+        },
+        {
+         "name": "rating",
+         "leaders": [
+          {
+           "displayValue": "13 PTS, 8 REB, 12 AST",
+           "athlete": {
+            "shortName": "N. Jokic"
+           }
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "401910169",
+   "date": "2026-12-23T00:00Z",
+   "name": "Toronto Raptors at Washington Wizards",
+   "shortName": "TOR @ WSH",
+   "status": {
+    "clock": 0.0,
+    "displayClock": "0.0",
+    "period": 0,
+    "type": {
+     "id": "1",
+     "name": "STATUS_SCHEDULED",
+     "state": "pre",
+     "completed": false,
+     "description": "Scheduled",
+     "detail": "Tue, December 22nd at 7:00 PM EST",
+     "shortDetail": "12/22 - 7:00 PM EST"
+    }
+   },
+   "competitions": [
+    {
+     "timeValid": true,
+     "competitors": [
+      {
+       "homeAway": "home",
+       "score": "0",
+       "team": {
+        "abbreviation": "WSH",
+        "displayName": "Washington Wizards",
+        "color": "e31837",
+        "logo": "https://a.espncdn.com/i/teamlogos/nba/500/scoreboard/wsh.png",
+        "alternateColor": "002b5c",
+        "shortDisplayName": "Wizards"
+       },
+       "records": [
+        {
+         "summary": "11-19"
+        }
+       ],
+       "leaders": [
+        {
+         "name": "pointsPerGame",
+         "leaders": [
+          {
+           "displayValue": "20.1",
+           "athlete": {
+            "shortName": "S. Player"
+           }
+          }
+         ]
+        },
+        {
+         "name": "reboundsPerGame",
+         "leaders": [
+          {
+           "displayValue": "20.1",
+           "athlete": {
+            "shortName": "S. Player"
+           }
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "homeAway": "away",
+       "score": "0",
+       "team": {
+        "abbreviation": "TOR",
+        "displayName": "Toronto Raptors",
+        "color": "d91244",
+        "logo": "https://a.espncdn.com/i/teamlogos/nba/500/scoreboard/tor.png",
+        "alternateColor": "000000",
+        "shortDisplayName": "Raptors"
+       },
+       "records": [
+        {
+         "summary": "12-17"
+        }
+       ],
+       "leaders": [
+        {
+         "name": "pointsPerGame",
+         "leaders": [
+          {
+           "displayValue": "20.1",
+           "athlete": {
+            "shortName": "S. Player"
+           }
+          }
+         ]
+        },
+        {
+         "name": "reboundsPerGame",
+         "leaders": [
+          {
+           "displayValue": "20.1",
+           "athlete": {
+            "shortName": "S. Player"
+           }
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "day": {
+  "date": "2026-12-21"
+ },
+ "leagues": [
+  {
+   "calendarType": "day",
+   "calendar": [
+    "2026-12-01T08:00Z",
+    "2026-12-02T08:00Z",
+    "2026-12-03T08:00Z",
+    "2026-12-04T08:00Z",
+    "2026-12-05T08:00Z",
+    "2026-12-06T08:00Z",
+    "2026-12-07T08:00Z",
+    "2026-12-08T08:00Z",
+    "2026-12-10T08:00Z",
+    "2026-12-11T08:00Z",
+    "2026-12-12T08:00Z",
+    "2026-12-13T08:00Z",
+    "2026-12-14T08:00Z",
+    "2026-12-15T08:00Z",
+    "2026-12-16T08:00Z",
+    "2026-12-17T08:00Z",
+    "2026-12-18T08:00Z",
+    "2026-12-19T08:00Z",
+    "2026-12-20T08:00Z",
+    "2026-12-21T08:00Z",
+    "2026-12-22T08:00Z",
+    "2026-12-23T08:00Z",
+    "2026-12-25T08:00Z",
+    "2026-12-26T08:00Z",
+    "2026-12-27T08:00Z",
+    "2026-12-28T08:00Z",
+    "2026-12-29T08:00Z",
+    "2026-12-30T08:00Z",
+    "2026-12-31T08:00Z"
+   ]
+  }
+ ]
 }

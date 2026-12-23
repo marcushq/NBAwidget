@@ -2,7 +2,7 @@
 
 use super::gfx::{rect, Canvas, Fonts};
 use super::logos::Logos;
-use super::util::{now, to_local};
+use super::util::{accent, now, to_local};
 use nbacore::{game::Game, logo};
 
 /// Everything that decides how the widget looks. It is only drawn again when this changes.
@@ -14,6 +14,8 @@ pub struct Look {
     pub dark: bool,
     pub stale: bool,
     pub hover: bool,
+    /// How brightly the away and home score are lit up, from 0 to 100.
+    pub flash: [u8; 2],
     pub content: Content,
 }
 
@@ -129,16 +131,24 @@ pub fn draw(look: &Look, fonts: &Fonts, logos: &Logos) -> Canvas {
     let text = |x: f32, width: f32, text: &str, font, color, align| {
         canvas.text(fonts, text, font, color, rect(x, 0.0, width, height), align);
     };
+    let light = |x: f32, width: f32, level: u8| {
+        if level > 0 {
+            let area = rect(x - 4.0 * s, height / 2.0 - 12.0 * s, width + 8.0 * s, 24.0 * s);
+            canvas.round_rect(area, 4.0 * s, glow(accent(look.dark), level), None);
+        }
+    };
     image(x, away);
     x += logo + 6.0 * s;
     if away_name_width > 0.0 {
         text(x, away_name_width, &away.name, font(away), strong, 0);
     }
     x += away_name_width;
+    light(x + 6.0 * s, away_score_width - 6.0 * s, look.flash[0]);
     text(x, away_score_width, &away_score, font(away), strong, 2);
     x += away_score_width + 5.0 * s;
     text(x, separator_width, separator, &fonts.widget, soft, 0);
     x += separator_width + 5.0 * s;
+    light(x, home_score_width - 6.0 * s, look.flash[1]);
     text(x, home_score_width, &home_score, font(home), strong, 0);
     x += home_score_width;
     if home_name_width > 0.0 {
@@ -151,6 +161,11 @@ pub fn draw(look: &Look, fonts: &Fonts, logos: &Logos) -> Canvas {
         text(x, status_width, status, &fonts.widget, soft, 0);
     }
     canvas
+}
+
+/// The light behind a score that has just changed; weak enough to keep the number readable.
+pub fn glow(color: u32, level: u8) -> u32 {
+    color & 0x00FF_FFFF | (level as u32 * 110 / 100) << 24
 }
 
 fn blank(width: f32, look: &Look) -> Canvas {

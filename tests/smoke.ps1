@@ -97,16 +97,28 @@ try {
   $list = Rect (Find $games)
   "List:    $(Text $list)"
   if ($list.Bottom -gt $bar.Top -or $list.Top -lt 0 -or $list.Right -gt $screen.Width) { throw 'Games list is off screen or covers the taskbar' }
-  # At 100% scale: 8 px of padding, 56 per game less 4 for the last, 92 for the controls.
-  $rows = [Math]::Floor(($list.Bottom - $list.Top - 96) / 56)
+  # At 100% scale: 8 px of padding, 116 for the large game, 56 per other game, 88 for the controls.
+  $rows = [Math]::Floor(($list.Bottom - $list.Top - 156) / 56)
   "Title:   $(Title $widget)"
   "Rows:    $rows"
   $playing = (Title $widget) -like '* ? *'
   if ($playing) {
-    $row = [Math]::Min(2, $rows)
     $before = Title $widget
-    Click ($list.Left + 60) ($list.Top + 8 + 56 * $row - 30)
-    if ($row -gt 1) { WaitFor 'clicking a game shows it on the taskbar' { (Title $widget).Substring(0, 4) -ne $before.Substring(0, 4) } }
+    if ($before -match ', (Q|\d?OT)') { # live: wait a while for someone to score
+      $score = $before -replace ',.*'
+      foreach ($i in 1..900) { if ((Title $widget) -replace ',.*' -ne $score) { "Score:   $score, now $(Title $widget)"; Shot 'flash'; break }; Start-Sleep -Milliseconds 50 }
+    }
+    Click ($list.Left + 60) ($list.Top + 30)
+    Start-Sleep 1
+    Shot 'details'
+    $opened = Rect (Find $games)
+    if ($rows -lt 6 -and $opened.Bottom - $opened.Top -le $list.Bottom - $list.Top) { throw 'Clicking a game does not open it' }
+    'OK: clicking a game opens its details'
+    [void][W]::SetCursorPos($opened.Left + 60, $opened.Top + 30); Click ($opened.Left + 61) ($opened.Top + 30)
+    Start-Sleep 1
+    $before = Title $widget
+    if ($rows -gt 1) { Click ($list.Left + 330) ($list.Top + 162) } else { Click ($list.Left + 180) ($list.Top + 98) }
+    if ($rows -gt 1) { WaitFor 'the pin shows a game on the taskbar' { (Title $widget).Substring(0, 4) -ne $before.Substring(0, 4) } }
     $pinned = (Title $widget).Substring(0, 4)
     WaitFor 'logos of all listed teams are downloaded' { @(Get-ChildItem $logoFolder -Filter '*.png' -ErrorAction Ignore).Count -ge 2 * $rows }
     Start-Sleep 9 # one turn of the rotation
@@ -121,6 +133,7 @@ try {
   WaitFor 'left arrow shows an earlier day' { (Title $games) -ne $today -and (Title $games) -match ' trận$' }
   $earlier = Title $games
   "Title:   $earlier"
+  $r = Rect (Find $games); Click ($r.Left + 60) ($r.Top + 30)
   Start-Sleep 1
   Shot 'earlier'
   ClickControl 24 70

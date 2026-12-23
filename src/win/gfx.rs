@@ -45,6 +45,8 @@ pub struct Fonts {
     pub small: Font,
     pub score: Font,
     pub strong_score: Font,
+    /// The score of the large game.
+    pub display: Font,
     /// On the taskbar.
     pub widget: Font,
     pub strong_widget: Font,
@@ -76,9 +78,11 @@ impl Fonts {
             let icons = family(&["Segoe Fluent Icons", "Segoe MDL2 Assets"]);
             let (regular, small, semibold) = (font(text, 14.0), font(text, 12.0), font(strong, 14.0));
             let (score, strong_score) = (font(text, 16.0), font(strong, 16.0));
+            let display_family = family(&["Segoe UI Variable Display Semibold", "Segoe UI Semibold", "Segoe UI"]);
+            let display = font(display_family, 30.0);
             let (widget, strong_widget) = (font(text, 13.0), font(strong, 13.0));
             let (icon, small_icon, tiny_icon) = (font(icons, 16.0), font(icons, 12.0), font(icons, 10.0));
-            for family in [text, strong, icons] {
+            for family in [text, strong, icons, display_family] {
                 GdipDeleteFontFamily(family);
             }
 
@@ -88,7 +92,7 @@ impl Fonts {
             GdipSetStringFormatFlags(format, 0x1000 | 0x4000); // no wrap, no clip
             GdipSetStringFormatLineAlign(format, 1); // centered vertically
             Fonts {
-                scale, regular, semibold, small, score, strong_score, widget, strong_widget, icon, small_icon, tiny_icon,
+                scale, regular, semibold, small, score, strong_score, display, widget, strong_widget, icon, small_icon, tiny_icon,
                 format, measuring: Canvas::new(1, 1),
             }
         }

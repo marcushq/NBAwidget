@@ -7,7 +7,7 @@ Tỉ số NBA trực tiếp trên taskbar Windows 10/11.
 Tải `NbaWidget-win-x64` từ lần chạy mới nhất trong tab **Actions**, giải nén rồi chạy `NbaWidget.exe` (không cần cài gì thêm).
 File chưa ký số nên SmartScreen có thể cảnh báo.
 
-- Bấm trái (widget hoặc icon khay): mở bảng tất cả các trận. Bấm vào một trận để ghim hoặc bỏ ghim.
+- Bấm trái (widget hoặc icon khay): mở bảng tất cả các trận. Trận đáng chú ý nhất nằm trên cùng, cỡ lớn. Bấm vào một trận để xem điểm từng hiệp và cầu thủ dẫn đầu; bấm hình ghim (hoặc phím P) để giữ trận đó trên taskbar.
 - Trong bảng: ◀ ▶ xem các ngày trước, sau (ngày theo lịch Mỹ); tab Xếp hạng xem thứ hạng hai miền. Bàn phím: ← → đổi ngày hoặc miền, Ctrl+Tab đổi trang, Tab và ↑ ↓ di chuyển, Enter chọn.
 - Lăn chuột: đổi trận. Widget tự chuyển sau 8 giây, ưu tiên trận đã ghim, đội yêu thích, rồi trận đang đấu.
 - Bấm phải: menu ẩn/hiện, làm mới, cài đặt, thoát.

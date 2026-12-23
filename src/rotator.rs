@@ -19,6 +19,15 @@ impl Rotator {
         self.games.iter().find(|g| Some(&g.id) == self.current.as_ref())
     }
 
+    /// The game to show large: the pinned one, else a live one, else a favorite's, else the first.
+    pub fn featured(&self) -> Option<usize> {
+        let favorite = |g: &Game| self.is_favorite(&g.away) || self.is_favorite(&g.home);
+        let find = |wanted: &dyn Fn(&Game) -> bool| self.games.iter().position(wanted);
+        // Within the live games favorites already come first.
+        find(&|g| self.is_pinned(g)).or_else(|| find(&|g| g.state == State::Live)).or_else(|| find(&favorite))
+            .or(if self.games.is_empty() { None } else { Some(0) })
+    }
+
     pub fn is_pinned(&self, game: &Game) -> bool {
         self.pinned.as_ref() == Some(&game.id)
     }
@@ -104,7 +113,7 @@ pub mod tests {
     use super::*;
 
     pub fn game(away: &str, home: &str, state: State, minutes: i64) -> Game {
-        let team = |name: &str| Team { abbreviation: name.into(), name: String::new(), score: None, logo: None };
+        let team = |name: &str| Team { abbreviation: name.into(), ..Team::default() };
         Game {
             id: format!("{away}{home}"),
             start: minutes * 60,
@@ -184,6 +193,21 @@ pub mod tests {
         r.toggle_pin(index(&r, "PHICHA"));
         r.auto_advance();
         assert_eq!(current(&r), "DENLAC");
+    }
+
+    #[test]
+    fn features_the_most_interesting_game() {
+        let featured = |r: &Rotator| r.featured().map(|index| r.games()[index].id.clone()).unwrap_or_default();
+        assert_eq!(featured(&rotator(&[])), "INDLAL");
+        assert_eq!(featured(&rotator(&["DEN", "NY"])), "DENLAC");
+        let mut r = rotator(&["NY"]);
+        assert_eq!(featured(&r), "INDLAL"); // live beats a favorite that is done
+        r.toggle_pin(index(&r, "PHICHA"));
+        assert_eq!(featured(&r), "PHICHA");
+        r.update(vec![game("BOS", "MIA", State::Scheduled, 9), game("NY", "CLE", State::Finished, 1)]);
+        assert_eq!(featured(&r), "NYCLE");
+        r.update(vec![]);
+        assert_eq!(r.featured(), None);
     }
 
     #[test]

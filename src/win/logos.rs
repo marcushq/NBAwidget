@@ -17,15 +17,18 @@ pub struct Logos {
     folder: PathBuf,
     scale: f32,
     logos: HashMap<String, Logo>,
+    /// At double size, for the large game.
+    large: HashMap<String, Image>,
     jobs: Sender<Job>,
 }
 
 impl Logos {
     pub fn new(folder: PathBuf, jobs: Sender<Job>) -> Logos {
-        Logos { folder, scale: 0.0, logos: HashMap::new(), jobs }
+        Logos { folder, scale: 0.0, logos: HashMap::new(), large: HashMap::new(), jobs }
     }
 
     pub fn clear(&mut self) {
+        self.clear_large();
         self.logos.retain(|_, logo| matches!(logo, Logo::Requested(_)));
     }
 
@@ -50,6 +53,21 @@ impl Logos {
             }
         };
         self.logos.insert(url.into(), logo);
+    }
+
+    /// At double size. None until `load` has made the file available.
+    pub fn large(&mut self, url: Option<&str>) -> Option<&Image> {
+        let url = url?;
+        self.ready(Some(url))?;
+        if !self.large.contains_key(url) {
+            let image = Image::load_logo(&self.file(url), self.scale * 2.0)?;
+            self.large.insert(url.into(), image);
+        }
+        self.large.get(url)
+    }
+
+    pub fn clear_large(&mut self) {
+        self.large.clear();
     }
 
     pub fn ready(&self, url: Option<&str>) -> Option<&Image> {

@@ -7,6 +7,7 @@ use super::widget::{self, Content, Detail, Look};
 use super::worker::{self, Buttons, Day, Job, Scores, StandingsResult, WANTED_DAY};
 use super::taskbar;
 use nbacore::days;
+use nbacore::flash::Flashes;
 use nbacore::game::{Game, State};
 use nbacore::room;
 use nbacore::rotator::Rotator;
@@ -38,6 +39,8 @@ const CLASS: &str = "NbaWidget.Taskbar";
 const PLACE_TIMER: usize = 1;
 const ROTATE_TIMER: usize = 2;
 const BUTTONS_TIMER: usize = 3;
+const FLASH_TIMER: usize = 4;
+const FLASH_MS: u32 = 50;
 const ROTATE_MS: u32 = 8_000;
 /// Opening or closing an app moves the taskbar's buttons; look once their animation is over.
 const BUTTONS_MS: u32 = 600;
@@ -49,6 +52,7 @@ enum Event {
     PlaceTimer,
     RotateTimer,
     ButtonsTimer,
+    FlashTimer,
     Buttons(Buttons),
     ForegroundChanged,
     ExplorerStarted,
@@ -107,6 +111,9 @@ struct App {
     calendar: Vec<u32>,
     other_day: Option<OtherDay>,
     page: Page,
+    /// The id of the game whose details are shown.
+    opened: Option<String>,
+    flashes: Flashes,
     standings: Option<Standings>,
     standings_error: bool,
     standings_requested: Option<Instant>,
@@ -188,6 +195,8 @@ pub fn run() {
             calendar: vec![],
             other_day: None,
             page: Page::Games,
+            opened: None,
+            flashes: Flashes::default(),
             standings: None,
             standings_error: false,
             standings_requested: None,
@@ -229,6 +238,12 @@ impl App {
                 self.buttons_requested = None;
                 self.place();
             }
+            Event::FlashTimer => {
+                if !self.flashes.active(Instant::now()) {
+                    unsafe { KillTimer(self.window, FLASH_TIMER) };
+                }
+                self.render();
+            }
             Event::Buttons(buttons) => {
                 if self.buttons != buttons {
                     self.buttons = buttons;
@@ -252,6 +267,10 @@ impl App {
             Event::Scores(scores) => {
                 match scores {
                     Ok(board) => {
+                        self.flashes.update(self.rotator.games(), &board.games, Instant::now());
+                        if self.flashes.active(Instant::now()) {
+                            unsafe { SetTimer(self.window, FLASH_TIMER, FLASH_MS, None) };
+                        }
                         self.rotator.update(board.games);
                         self.today = board.day;
                         self.calendar = board.calendar;
@@ -320,6 +339,11 @@ impl App {
                     VK_RETURN | VK_SPACE => {
                         let item = games.selected;
                         self.activate(item);
+                    }
+                    VK_P => {
+                        if let Some(Item::Game(index) | Item::Pin(index)) = games.selected {
+                            self.activate(Some(Item::Pin(index)));
+                        }
                     }
                     VK_LEFT | VK_RIGHT => {
                         let right = key == VK_RIGHT;
@@ -435,7 +459,8 @@ impl App {
         let room = room::find(&self.buttons, slot.bar.left, slot.right, at_left, (Detail::MINIMUM * slot.scale) as i32);
         let detail = room.map_or(Detail::ScoreOnly, |(from, to)| Detail::for_width((to - from) as f32 / slot.scale));
         let (room_left, room_right) = room.unwrap_or((slot.bar.left, slot.right));
-        let look = Look { height, detail, scale: slot.scale, dark: self.dark, stale: self.error.is_some(), hover: self.hover, content };
+        let flash = self.rotator.current().map_or([0, 0], |game| flash_levels(&self.flashes, game));
+        let look = Look { flash, height, detail, scale: slot.scale, dark: self.dark, stale: self.error.is_some(), hover: self.hover, content };
         let left = |width: i32| if at_left { room_left } else { room_right - width };
         if self.look.as_ref() != Some(&look) {
             let canvas = widget::draw(&look, &self.fonts, &self.logos);
@@ -491,6 +516,8 @@ impl App {
         // Opens on the current games next time, and holds no memory until then.
         self.other_day = None;
         self.page = Page::Games;
+        self.opened = None;
+        self.logos.clear_large();
     }
 
     fn draw_games(&mut self) {
@@ -498,6 +525,8 @@ impl App {
         const LOADING: &str = "Đang tải…";
         const FAILED: &str = "Chưa tải được. Kiểm tra kết nối mạng.";
         let (page, message, loading, title);
+        let opened = self.opened.as_deref();
+        let flash: &dyn Fn(&Game) -> [u8; 2] = &|game| flash_levels(&self.flashes, game);
         let failed = match self.page {
             Page::Games => self.other_day.as_ref().map_or(!self.loaded && self.error.is_some(), |other| other.error),
             Page::Standings { .. } => self.standings_error && self.standings.is_none(),
@@ -522,13 +551,13 @@ impl App {
             let name = if west { "Tây" } else { "Đông" };
             title = format!("Bảng xếp hạng NBA, miền {name}, {} đội", rows.len());
         } else if let Some(other) = &self.other_day {
-            page = games::Page::Games { games: &other.games, pinnable: false };
+            page = games::Page::Games { games: &other.games, featured: None, opened, flash };
             loading = other.loading;
             message = if other.error { FAILED } else if loading { LOADING } else { "Không có trận nào." };
             title = if other.error { format!("Các trận NBA {label}, chưa tải được") } else if loading { format!("Các trận NBA {label}, đang tải") } else { format!("Các trận NBA {label}, {} trận", other.games.len()) };
         } else {
             let games = self.rotator.games();
-            page = games::Page::Games { games, pinnable: true };
+            page = games::Page::Games { games, featured: self.rotator.featured(), opened, flash };
             loading = false;
             message = if self.loaded { "Hôm nay không có trận nào." } else if self.error.is_some() { FAILED } else { LOADING };
             title = format!("Các trận NBA {label}, {} trận", games.len());
@@ -556,9 +585,17 @@ impl App {
     fn activate(&mut self, item: Option<Item>) {
         match item {
             Some(Item::Game(index)) => {
-                self.rotator.toggle_pin(index);
-                self.render();
+                let games = self.other_day.as_ref().map_or(self.rotator.games(), |other| &other.games);
+                let id = games.get(index).map(|game| game.id.clone());
+                self.opened = if self.opened == id { None } else { id };
+                self.reveal();
             }
+            Some(Item::Pin(index)) if self.other_day.is_none() => {
+                self.rotator.toggle_pin(index);
+                self.place();
+                self.reveal();
+            }
+            Some(Item::Pin(_)) => {}
             Some(Item::Previous) => self.browse(-1),
             Some(Item::Next) => self.browse(1),
             Some(Item::Today) => {
@@ -626,6 +663,13 @@ impl App {
         self.show_from_top();
     }
 
+    fn reveal(&mut self) {
+        if let Some(games) = &mut self.games {
+            games.reveal = true;
+        }
+        self.draw_games();
+    }
+
     fn show_from_top(&mut self) {
         if let Some(games) = &mut self.games {
             games.scroll_to_top();
@@ -672,6 +716,12 @@ impl App {
     }
 }
 
+/// Without animations a new score is lit up steadily instead of fading.
+fn flash_levels(flashes: &Flashes, game: &Game) -> [u8; 2] {
+    let levels = flashes.levels(&game.id, Instant::now());
+    if levels == [0, 0] || animations_on() { levels } else { levels.map(|level| if level > 0 { 100 } else { 0 }) }
+}
+
 unsafe extern "system" fn foreground_changed(_: HWINEVENTHOOK, _: u32, _: HWND, _: i32, _: i32, _: u32, _: u32) {
     dispatch(Event::ForegroundChanged);
 }
@@ -696,6 +746,7 @@ unsafe extern "system" fn widget_procedure(window: HWND, message: u32, wparam: W
         WM_TIMER => dispatch(match wparam {
             PLACE_TIMER => Event::PlaceTimer,
             BUTTONS_TIMER => Event::ButtonsTimer,
+            FLASH_TIMER => Event::FlashTimer,
             _ => Event::RotateTimer,
         }),
         // SAFETY: only the worker sends these, each with a box it has given up.
@@ -746,7 +797,7 @@ unsafe extern "system" fn games_procedure(window: HWND, message: u32, wparam: WP
             dispatch(Event::GamesClick(x, y));
         }
         WM_MOUSEWHEEL => dispatch(Event::GamesScroll((wparam >> 16) as i16 as f32 / -120.0 * 56.0)),
-        WM_KEYDOWN if matches!(wparam as u16, VK_ESCAPE | VK_RETURN | VK_SPACE | VK_UP | VK_DOWN | VK_LEFT | VK_RIGHT | VK_TAB) => {
+        WM_KEYDOWN if matches!(wparam as u16, VK_ESCAPE | VK_RETURN | VK_SPACE | VK_UP | VK_DOWN | VK_LEFT | VK_RIGHT | VK_TAB | VK_P) => {
             let down = |key: VIRTUAL_KEY| unsafe { GetKeyState(key as i32) } < 0;
             dispatch(Event::GamesKey { key: wparam as u16, shift: down(VK_SHIFT), control: down(VK_CONTROL) });
         }

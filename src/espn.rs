@@ -1,7 +1,7 @@
 //! ESPN's public but undocumented scoreboard feed.
 
 use crate::days;
-use crate::game::{Game, State, Team};
+use crate::game::{Game, Leader, State, Team};
 use serde::Deserialize;
 use serde_json::value::RawValue;
 use std::borrow::Cow;
@@ -94,10 +94,56 @@ struct Competitor<'a> {
     score: Option<Cow<'a, str>>,
     #[serde(borrow)]
     team: TeamInfo<'a>,
+    // Extras: read separately, so an unexpected format costs only the details and not the score.
+    #[serde(borrow)]
+    linescores: Option<&'a RawValue>,
+    #[serde(borrow)]
+    leaders: Option<&'a RawValue>,
+    #[serde(borrow)]
+    records: Option<&'a RawValue>,
+}
+
+#[derive(Deserialize)]
+struct Period {
+    value: f32,
+}
+
+#[derive(Deserialize)]
+struct Record<'a> {
+    #[serde(borrow)]
+    summary: Cow<'a, str>,
+}
+
+#[derive(Deserialize)]
+struct Category<'a> {
+    #[serde(borrow)]
+    name: Cow<'a, str>,
+    #[serde(borrow, default)]
+    leaders: Vec<Best<'a>>,
+}
+
+#[derive(Deserialize)]
+struct Best<'a> {
+    #[serde(borrow, rename = "displayValue")]
+    value: Cow<'a, str>,
+    #[serde(borrow)]
+    athlete: Athlete<'a>,
+}
+
+#[derive(Deserialize)]
+struct Athlete<'a> {
+    #[serde(borrow, rename = "shortName")]
+    name: Cow<'a, str>,
 }
 
 #[derive(Deserialize)]
 struct TeamInfo<'a> {
+    #[serde(borrow, rename = "shortDisplayName")]
+    short_name: Option<Cow<'a, str>>,
+    #[serde(borrow)]
+    color: Option<Cow<'a, str>>,
+    #[serde(borrow, rename = "alternateColor")]
+    alternate_color: Option<Cow<'a, str>>,
     #[serde(borrow)]
     abbreviation: Option<Cow<'a, str>>,
     #[serde(borrow, rename = "displayName")]
@@ -142,6 +188,16 @@ fn parse_game(json: &str) -> Option<Game> {
             name: team.name.as_deref().unwrap_or("").into(),
             score: if has_score { Some(competitor.score.as_deref()?.parse().ok()?) } else { None },
             logo: team.logo.as_deref().filter(|url| url.starts_with("https://")).map(Into::into),
+            short_name: team.short_name.as_deref().unwrap_or("").into(),
+            record: extra::<Vec<Record>>(competitor.records).first().map(|r| r.summary.to_string()).unwrap_or_default(),
+            colors: [&team.color, &team.alternate_color].into_iter().flatten()
+                .filter_map(|color| u32::from_str_radix(color, 16).ok().filter(|rgb| *rgb <= 0xFF_FFFF)).collect(),
+            periods: if has_score {
+                extra::<Vec<Period>>(competitor.linescores).iter().map(|period| period.value as u16).collect()
+            } else {
+                vec![]
+            },
+            leaders: leaders(&extra::<Vec<Category>>(competitor.leaders)),
         })
     };
 
@@ -153,6 +209,19 @@ fn parse_game(json: &str) -> Option<Game> {
         status: status_text(&event.status),
         away: side("away")?,
         home: side("home")?,
+    })
+}
+
+fn extra<'a, T: Deserialize<'a> + Default>(json: Option<&'a RawValue>) -> T {
+    json.and_then(|json| serde_json::from_str(json.get()).ok()).unwrap_or_default()
+}
+
+fn leaders(categories: &[Category]) -> [Option<Leader>; 3] {
+    // "points" during and after the game, "pointsPerGame" before it.
+    ["points", "rebounds", "assists"].map(|wanted| {
+        let category = categories.iter().find(|c| c.name.strip_suffix("PerGame").unwrap_or(&c.name) == wanted)?;
+        let best = category.leaders.first()?;
+        Some(Leader { player: best.athlete.name.to_string(), value: best.value.to_string() })
     })
 }
 
@@ -276,6 +345,31 @@ mod tests {
             });
             assert_eq!(game.status, expected);
         }
+    }
+
+    #[test]
+    fn details() {
+        let game = &games()[0];
+        assert_eq!((&game.away.periods[..], &game.home.periods[..]), (&[30, 25, 16, 25][..], &[27, 34, 26, 20][..]));
+        assert_eq!(game.home.colors, [0x008CA8, 0x1D1060]);
+        assert_eq!((game.away.nickname(), &*game.away.record), ("76ers", "19-10"));
+        let points = game.home.leaders[0].as_ref().unwrap();
+        assert_eq!((&*points.player, &*points.value), ("G. Allen", "22"));
+        assert_eq!(game.away.leaders[2].as_ref().unwrap().player, "L. James");
+        let scheduled = games().into_iter().find(|g| g.state == State::Scheduled).unwrap();
+        assert!(scheduled.home.periods.is_empty() && scheduled.home.leaders[0].is_some());
+
+        // Whatever happens to the details, the score stays.
+        let broken = edited(0, |g| {
+            for team in g["competitions"][0]["competitors"].as_array_mut().unwrap() {
+                for key in ["linescores", "leaders", "records"] {
+                    team[key] = json!({"new": "format"});
+                }
+                team["team"]["color"] = json!("blue");
+            }
+        });
+        assert_eq!(broken.home.score, Some(107));
+        assert!(!broken.has_details() && game.has_details());
     }
 
     #[test]
