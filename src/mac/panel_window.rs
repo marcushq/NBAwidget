@@ -94,35 +94,39 @@ define_class!(
         fn perform_key_equivalent(&self, event: &NSEvent) -> bool {
             let taken = event.keyCode() == 48 && event.modifierFlags().contains(NSEventModifierFlags::Control);
             if taken {
-                self.key_down(event);
+                self.press(event);
             }
             taken
         }
 
         #[unsafe(method(keyDown:))]
         fn key_down(&self, event: &NSEvent) {
-            let key = match event.keyCode() {
-                53 => Key::Escape,
-                36 | 76 | 49 => Key::Enter, // also the space bar
-                35 => Key::P,
-                48 => Key::Tab,
-                123 => Key::Left,
-                124 => Key::Right,
-                125 => Key::Down,
-                126 => Key::Up,
-                _ => return,
-            };
-            let flags = event.modifierFlags();
-            dispatch(Event::Key {
-                key,
-                shift: flags.contains(NSEventModifierFlags::Shift),
-                control: flags.contains(NSEventModifierFlags::Control),
-            });
+            self.press(event);
         }
     }
 );
 
 impl View {
+    fn press(&self, event: &NSEvent) {
+        let key = match event.keyCode() {
+            53 => Key::Escape,
+            36 | 76 | 49 => Key::Enter, // also the space bar
+            35 => Key::P,
+            48 => Key::Tab,
+            123 => Key::Left,
+            124 => Key::Right,
+            125 => Key::Down,
+            126 => Key::Up,
+            _ => return,
+        };
+        let flags = event.modifierFlags();
+        dispatch(Event::Key {
+            key,
+            shift: flags.contains(NSEventModifierFlags::Shift),
+            control: flags.contains(NSEventModifierFlags::Control),
+        });
+    }
+
     /// In pixels, from the top left corner.
     fn position(&self, event: &NSEvent) -> (i32, i32) {
         let at = self.convertPoint_fromView(event.locationInWindow(), None);
