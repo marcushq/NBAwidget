@@ -684,10 +684,12 @@ impl<'a> Pen<'a> {
         let hover = matches!(self.selected, Some(Item::Game(i) | Item::Pin(i)) if i == card.index);
         self.card(PADDING, top, INNER, card.height, hover);
         if card.large {
-            self.team_glow(&game.away.colors, top, card.height, false);
-            self.team_glow(&game.home.colors, top, card.height, true);
-        } else if let Some(leader) = live_leader(game) {
-            self.team_glow(&leader.colors, top, card.height, false);
+            if let Some([away, home]) = color::tints(&game.away.colors, &game.home.colors, self.dark) {
+                self.team_glow(away, top, card.height, false);
+                self.team_glow(home, top, card.height, true);
+            }
+        } else if let Some(tint) = live_leader(game).and_then(|team| color::tint(&team.colors, self.dark)) {
+            self.team_glow(tint, top, card.height, false);
         }
         if card.large {
             self.large_game(game, top, flash, rotator);
@@ -734,12 +736,11 @@ impl<'a> Pen<'a> {
         });
     }
 
-    /// A tint of the team's color from one side, weak enough to keep the text readable.
-    fn team_glow(&self, colors: &[u32], y: f32, height: f32, from_right: bool) {
-        let Some(color) = color::tint(colors, self.dark) else { return };
+    /// A tint of the team's two colors from one side, weak enough to keep the text readable.
+    fn team_glow(&self, tint: [u32; 2], y: f32, height: f32, from_right: bool) {
         let alpha = color::tint_alpha(self.dark) << 24;
         let area = self.area(PADDING, y, INNER, height);
-        self.canvas.glow_from_edge(area, 4.0 * self.s, area.Width * 0.48, alpha | color, from_right);
+        self.canvas.glow_from_edge(area, 4.0 * self.s, area.Width * 0.48, tint.map(|color| alpha | color), from_right);
     }
 
     /// In a live game, the leading team's color at its edge of the card.
@@ -921,8 +922,9 @@ impl<'a> Pen<'a> {
                 y += HEADER;
             }
             let favorite = rotator.is_favorite(&row.team);
-            if let Some(colors) = teams::colors(&row.team.abbreviation).filter(|_| favorite) {
-                self.team_glow(colors, y, RANK, false);
+            let colors = teams::colors(&row.team.abbreviation).filter(|_| favorite);
+            if let Some(tint) = colors.and_then(|colors| color::tint(colors, self.dark)) {
+                self.team_glow(tint, y, RANK, false);
             }
             let color = if favorite { self.colors.accent } else { self.colors.soft };
             self.text(&(index + 1).to_string(), &self.fonts.small, color, left - 2.0, y, 18.0, RANK, 2);

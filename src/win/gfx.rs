@@ -297,8 +297,8 @@ impl Canvas {
         }
     }
 
-    /// Tints a rounded area from its left (or right) edge, fading out over `reach`.
-    pub fn glow_from_edge(&self, area: RectF, radius: f32, reach: f32, argb: u32, from_right: bool) {
+    /// Tints a rounded area from its left (or right) edge: one color turns into the other, which fades out at `reach`.
+    pub fn glow_from_edge(&self, area: RectF, radius: f32, reach: f32, [first, second]: [u32; 2], from_right: bool) {
         let (start, end) = if from_right { (area.X + area.Width, area.X + area.Width - reach) } else { (area.X, area.X + reach) };
         unsafe {
             let mut state = 0;
@@ -309,8 +309,11 @@ impl Canvas {
             let step = if from_right { -1.0 } else { 1.0 };
             let (from, to) = (PointF { X: start - step, Y: 0.0 }, PointF { X: end + step, Y: 0.0 });
             let mut brush = null_mut();
-            GdipCreateLineBrush(&from, &to, argb, argb & 0x00FF_FFFF, 0, &mut brush);
-            GdipSetLineSigmaBlend(brush, 1.0, 1.0); // no visible end
+            GdipCreateLineBrush(&from, &to, first, second & 0x00FF_FFFF, 0, &mut brush);
+            // Slower towards the end, so that no end is visible.
+            let faded = second & 0x00FF_FFFF | (second >> 24) / 4 << 24;
+            let (colors, positions) = ([first, second, faded, second & 0x00FF_FFFF], [0.0, 0.45, 0.8, 1.0]);
+            GdipSetLinePresetBlend(brush, colors.as_ptr(), positions.as_ptr(), colors.len() as i32);
             let path = round_path(area, radius);
             GdipFillPath(self.graphics, brush.cast(), path);
             GdipDeletePath(path);
