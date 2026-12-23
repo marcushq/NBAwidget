@@ -215,6 +215,13 @@ if !app.isRunning { fail("the program still runs") }
 app.terminate()
 app.waitUntilExit()
 
+// The CI's Macs have see-through things turned off, so everything up to here had the black background.
+run("/usr/bin/defaults", ["write", "com.apple.universalaccess", "reduceTransparency", "-bool", "false"])
+run("/usr/bin/killall", ["universalaccessd", "SystemUIServer", "ControlCenter", "Dock"])
+pause(5)
+say("Item: transparency reduced: \(run("/usr/bin/defaults", ["read", "com.apple.universalaccess", "reduceTransparency"])), "
+    + "seen by programs: \(NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency)")
+
 // A live game, drawn as on a Retina screen, which the CI does not have. The debug build takes its scores from a file.
 try! "{\"FavoriteTeams\":[\"LAL\"]}".write(toFile: settingsFile, atomically: true, encoding: .utf8)
 app = Process()
