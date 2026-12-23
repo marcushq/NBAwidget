@@ -160,6 +160,9 @@ try {
   WaitFor 'list reopens' { Shown $games }
   ClickControl 354 24
   WaitFor 'settings page opens' { (Title $games) -like 'Cài đặt*' }
+  # Only hovering: Windows hides a tooltip once its control is clicked.
+  $r = Rect (Find $games)
+  foreach ($i in 0..4) { [void][W]::SetCursorPos($r.Left + 95 + $i, $r.Top + 184); Start-Sleep -Milliseconds 100 }
   Start-Sleep 1
   Shot 'tooltip'
   Start-Sleep 1

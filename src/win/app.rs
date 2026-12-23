@@ -525,7 +525,7 @@ impl App {
             page = games::Page::Games { games: &other.games, pinnable: false };
             loading = other.loading;
             message = if other.error { FAILED } else if loading { LOADING } else { "Không có trận nào." };
-            title = if loading { format!("Các trận NBA {label}, đang tải") } else { format!("Các trận NBA {label}, {} trận", other.games.len()) };
+            title = if other.error { format!("Các trận NBA {label}, chưa tải được") } else if loading { format!("Các trận NBA {label}, đang tải") } else { format!("Các trận NBA {label}, {} trận", other.games.len()) };
         } else {
             let games = self.rotator.games();
             page = games::Page::Games { games, pinnable: true };
