@@ -658,13 +658,13 @@ impl<'a> Pen<'a> {
 
     /// `behind`: grayed, as the team that is losing or has lost.
     #[allow(clippy::too_many_arguments)]
-    fn team(&mut self, team: &Team, strong: bool, behind: bool, x: f32, y: f32, width: f32, rotator: &Rotator) {
+    fn team(&mut self, team: &Team, strong: bool, behind: bool, x: f32, y: f32, width: f32, stars: Option<&Rotator>) {
         self.logo(team.logo_url(self.dark).as_deref(), x, y);
         let font = if strong { &self.fonts.semibold } else { &self.fonts.regular };
         let color = if behind { self.colors.soft } else { self.colors.text };
         let (x, name) = (x + 38.0, team.display_name());
         self.text(name, font, color, x, y, width - 38.0, logo::HEIGHT, 0);
-        if rotator.is_favorite(team) {
+        if stars.is_some_and(|rotator| rotator.is_favorite(team)) {
             let end = x + self.fonts.width(name, font) / self.s + 5.0;
             self.text(ICON_STAR, &self.fonts.tiny_icon, self.colors.accent, end, y, 14.0, logo::HEIGHT, 0);
         }
@@ -761,7 +761,7 @@ impl<'a> Pen<'a> {
         for (line, (team, leads, flash)) in sides.into_iter().enumerate() {
             let y = top + 2.0 + line as f32 * 24.0;
             let behind = !leads && !tied;
-            self.team(team, leads, behind, left, y, 204.0, rotator);
+            self.team(team, leads, behind, left, y, 204.0, Some(rotator));
             if let Some(score) = team.score {
                 let font = if leads { &self.fonts.strong_score } else { &self.fonts.score };
                 let color = if behind { self.colors.soft } else { self.colors.text };
@@ -845,10 +845,10 @@ impl<'a> Pen<'a> {
     }
 
     fn leaders(&self, game: &Game, top: f32) {
-        const LABEL: f32 = 56.0;
-        const VALUE: f32 = 28.0;
+        const LABEL: f32 = 52.0;
+        const VALUE: f32 = 26.0;
         let (left, right) = (PADDING + 12.0, PADDING + INNER - 12.0);
-        let (middle, name) = ((left + right) / 2.0, (right - left - LABEL) / 2.0 - VALUE - 4.0);
+        let (middle, name) = ((left + right) / 2.0, (right - left - LABEL) / 2.0 - VALUE - 2.0);
         self.canvas.fill(self.area(left, top, right - left, 1.0 / self.s), self.colors.stroke);
         let title = if game.state == State::Scheduled { "Trung bình mùa này" } else { "Dẫn đầu trận" };
         let (small, soft) = (&self.fonts.small, self.colors.soft);
@@ -878,7 +878,7 @@ impl<'a> Pen<'a> {
         self.card(PADDING, top, INNER, height, false);
         let left = PADDING + 12.0;
         // Position from `left` and width: thắng-bại, số trận kém đội đầu, chuỗi.
-        let columns = [(226.0, 44.0), (270.0, 34.0), (304.0, 36.0)];
+        let columns = [(220.0, 44.0), (264.0, 36.0), (300.0, 40.0)];
         for ((x, width), label) in columns.into_iter().zip(["T-B", "Kém", "Chuỗi"]) {
             self.text(label, &self.fonts.small, self.colors.soft, left + x, top, width, HEADER, 2);
         }
@@ -898,8 +898,10 @@ impl<'a> Pen<'a> {
                 y += HEADER;
             }
             let favorite = rotator.is_favorite(&row.team);
-            self.text(&(index + 1).to_string(), &self.fonts.small, self.colors.soft, left - 2.0, y, 18.0, RANK, 2);
-            self.team(&row.team, favorite, false, left + 22.0, y + 1.0, 212.0, rotator);
+            let color = if favorite { self.colors.accent } else { self.colors.soft };
+            self.text(&(index + 1).to_string(), &self.fonts.small, color, left - 2.0, y, 18.0, RANK, 2);
+            // Bold with a colored rank; there is no room for the star.
+            self.team(&row.team, favorite, false, left + 22.0, y + 1.0, 212.0, None);
             let font = if favorite { &self.fonts.semibold } else { &self.fonts.regular };
             for ((x, width), value) in columns.into_iter().zip([&row.record, &row.games_behind, &row.streak]) {
                 self.text(value, font, self.colors.text, left + x, y, width, RANK, 2);

@@ -275,6 +275,10 @@ try {
   Start-Sleep -Milliseconds 100
   $lit = Light
   Shot 'flash'
+  ClickControl 144 24
+  Start-Sleep 2
+  Shot 'favorite'
+  ClickControl 52 24
   Start-Sleep 2
   "Light:   $before, lit $lit, after $(Light)"
   if ($lit -eq $before) { throw 'A new score does not light up' }

@@ -80,16 +80,21 @@ impl Fonts {
             static STRONG: &[u8] = include_bytes!("../../fonts/Strong.ttf");
             let mut own = null_mut();
             GdipNewPrivateFontCollection(&mut own);
-            let own_family = |data: &'static [u8], name: &str, fallback: &[&str]| {
-                let mut result = null_mut();
+            // Both before the first lookup: GDI+ does not find what is added later.
+            for data in [TEXT, STRONG] {
                 GdipPrivateAddMemoryFont(own, data.as_ptr().cast(), data.len() as i32);
-                if GdipCreateFontFamilyFromName(wide(name).as_ptr(), own, &mut result) != 0 {
+            }
+            let own_family = |name: &str, fallback: &[&str]| {
+                let mut result = null_mut();
+                let status = GdipCreateFontFamilyFromName(wide(name).as_ptr(), own, &mut result);
+                debug_assert_eq!(status, 0, "built-in font {name} is missing"); // the tests also run a debug build
+                if status != 0 {
                     result = family(fallback);
                 }
                 result
             };
-            let text = own_family(TEXT, "NBA Widget Text", &["Segoe UI"]);
-            let strong = own_family(STRONG, "NBA Widget Strong", &["Segoe UI Semibold", "Segoe UI"]);
+            let text = own_family("NBA Widget Text", &["Segoe UI"]);
+            let strong = own_family("NBA Widget Strong", &["Segoe UI Semibold", "Segoe UI"]);
             let icons = family(&["Segoe Fluent Icons", "Segoe MDL2 Assets"]);
             let (regular, small, semibold) = (font(text, 13.0), font(text, 12.0), font(strong, 13.0)); // as large as Segoe UI at 14
             let (score, strong_score) = (font(text, 16.0), font(strong, 16.0));
