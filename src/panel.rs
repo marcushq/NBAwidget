@@ -363,7 +363,8 @@ impl Panel {
 
         pen.top_bar(content);
         pen.clip(page.0, page.1);
-        let top = self.page_top - self.scroll;
+        // Trackpads scroll by fractions; whole pixels keep the text sharp.
+        let top = self.page_top - (self.scroll * self.scale).round() / self.scale;
         for block in &blocks {
             pen.block(block, top + block.top, content);
         }

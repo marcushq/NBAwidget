@@ -8,7 +8,7 @@ use objc2::runtime::AnyObject;
 use objc2::{define_class, msg_send, AnyThread, MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::*;
 use objc2_foundation::*;
-use objc2_quartz_core::CALayer;
+use objc2_quartz_core::{CALayer, CATransaction};
 
 /// Distance to the menu bar and the screen's edges.
 const GAP: f64 = 8.0;
@@ -238,8 +238,12 @@ impl PanelWindow {
             self.window.setFrame_display(frame, false);
         }
         if let Some(content) = canvas.content() {
+            // Otherwise the Mac blends each picture into the next, which blurs everything while scrolling.
+            CATransaction::begin();
+            CATransaction::setDisableActions(true);
             // SAFETY: a picture is one of the contents a layer takes.
             unsafe { self.layer.setContents(Some(content.as_ref())) };
+            CATransaction::commit();
         }
         if resized {
             self.window.invalidateShadow(); // follows the round corners
