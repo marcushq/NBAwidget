@@ -846,11 +846,13 @@ impl<'a> Pen<'a> {
 
     fn leaders(&self, game: &Game, top: f32) {
         const LABEL: f32 = 52.0;
-        const VALUE: f32 = 26.0;
+        // Averages like "26,6" are longer than totals, so they are smaller.
+        let averages = game.state == State::Scheduled;
+        let (value_font, value_width) = if averages { (&self.fonts.small, 28.0) } else { (&self.fonts.semibold, 26.0) };
         let (left, right) = (PADDING + 12.0, PADDING + INNER - 12.0);
-        let (middle, name) = ((left + right) / 2.0, (right - left - LABEL) / 2.0 - VALUE - 2.0);
+        let (middle, name) = ((left + right) / 2.0, (right - left - LABEL) / 2.0 - value_width - 2.0);
         self.canvas.fill(self.area(left, top, right - left, 1.0 / self.s), self.colors.stroke);
-        let title = if game.state == State::Scheduled { "Trung bình mùa này" } else { "Dẫn đầu trận" };
+        let title = if averages { "Trung bình mùa này" } else { "Dẫn đầu trận" };
         let (small, soft) = (&self.fonts.small, self.colors.soft);
         self.text(title, small, soft, left, top + 6.0, right - left, 20.0, 1);
         self.text(&game.away.abbreviation, small, soft, left, top + 6.0, name, 20.0, 0);
@@ -866,10 +868,10 @@ impl<'a> Pen<'a> {
                 let (name_x, value_x, align) = if home {
                     (right - name, middle + LABEL / 2.0, 2)
                 } else {
-                    (left, middle - LABEL / 2.0 - VALUE, 0)
+                    (left, middle - LABEL / 2.0 - value_width, 0)
                 };
                 self.text(player, small, self.colors.text, name_x, y, name, 22.0, align);
-                self.text(&leader.value, &self.fonts.semibold, self.colors.text, value_x, y, VALUE, 22.0, 1);
+                self.text(&leader.value, value_font, self.colors.text, value_x, y, value_width, 22.0, 1);
             }
         }
     }

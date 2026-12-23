@@ -221,7 +221,7 @@ fn leaders(categories: &[Category]) -> [Option<Leader>; 3] {
     ["points", "rebounds", "assists"].map(|wanted| {
         let category = categories.iter().find(|c| c.name.strip_suffix("PerGame").unwrap_or(&c.name) == wanted)?;
         let best = category.leaders.first()?;
-        Some(Leader { player: best.athlete.name.to_string(), value: best.value.to_string() })
+        Some(Leader { player: best.athlete.name.to_string(), value: best.value.replace('.', ",") })
     })
 }
 
@@ -357,7 +357,7 @@ mod tests {
         assert_eq!((&*points.player, &*points.value), ("G. Allen", "22"));
         assert_eq!(game.away.leaders[2].as_ref().unwrap().player, "L. James");
         let scheduled = games().into_iter().find(|g| g.state == State::Scheduled).unwrap();
-        assert!(scheduled.home.periods.is_empty() && scheduled.home.leaders[0].is_some());
+        assert!(scheduled.home.periods.is_empty() && scheduled.home.leaders[0].as_ref().unwrap().value.contains(','));
 
         // Whatever happens to the details, the score stays.
         let broken = edited(0, |g| {

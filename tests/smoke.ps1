@@ -115,12 +115,15 @@ try {
     Start-Sleep 1
     $before = Title $widget
     if ($rows -gt 1) { Click ($list.Left + 330) ($list.Top + 162) } else { Click ($list.Left + 180) ($list.Top + 98) }
-    if ($rows -gt 1) { WaitFor 'the pin shows a game on the taskbar' { (Title $widget).Substring(0, 4) -ne $before.Substring(0, 4) } }
+    Start-Sleep 1
+    Keys '+{TAB}' # from the pin to its card, which the title then describes
+    WaitFor 'the pin pins the game' { (Title $games) -like '*, đang ghim' }
     $pinned = (Title $widget).Substring(0, 4)
     WaitFor 'logos of all listed teams are downloaded' { @(Get-ChildItem $logoFolder -Filter '*.png' -ErrorAction Ignore).Count -ge 2 * $rows }
     Start-Sleep 9 # one turn of the rotation
     if ((Title $widget).Substring(0, 4) -ne $pinned) { throw 'The pinned game was rotated away' }
     'OK: pinned game stays'
+    $r = Rect (Find $games); [void][W]::SetCursorPos($r.Left + 100, $r.Top + 60); Start-Sleep -Milliseconds 500 # ends the keyboard focus
   }
   Shot 'games'
   # Browse the days; the controls stay put at the bottom while the list changes height.
