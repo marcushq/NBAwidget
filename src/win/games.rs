@@ -855,7 +855,9 @@ impl Pen<'_> {
                 self.text(&team.record, &self.fonts.small, SOFT, place(59.0, 42.0), y, 42.0, ROW, align);
             }
         }
-        self.text("–", &self.fonts.small, SOFT, LEFT + ROW_TEAMS / 2.0 - 6.0, y, 12.0, ROW, 1);
+        if game.has_score() {
+            self.text("–", &self.fonts.small, SOFT, LEFT + ROW_TEAMS / 2.0 - 6.0, y, 12.0, ROW, 1);
+        }
         // A long status, such as "Kết thúc 2OT", needs the room of the link; the whole row opens the game anyway.
         let link = self.width("Chi tiết", &self.fonts.small) + 6.0;
         let fits = self.pill_width(game.state, status) <= RIGHT - link - LEFT - ROW_TEAMS - 2.0;
@@ -1025,7 +1027,7 @@ impl Pen<'_> {
     }
 
     fn standings(&mut self, rows: &[Row], top: f32, slate: &Slate) {
-        const NAME: f32 = PADDING + 54.0;
+        const NAME: f32 = PADDING + 51.0;
         let mut y = top;
         self.card(PADDING, y, INNER, rows.len() as f32 * ROW + 3.0 * HEADING + PADDING, false);
         for (index, row) in rows.iter().enumerate() {
@@ -1047,10 +1049,11 @@ impl Pen<'_> {
             }
             self.text(&(index + 1).to_string(), &self.fonts.small, SOFT, PADDING + 3.0, y, 17.0, ROW, 2);
             self.team_logo(&row.team, PADDING + 23.0, y + 8.0, slate);
-            let room = WINS - self.width(&row.record, &self.fonts.regular) - 4.0 - NAME;
+            let room = WINS - self.width(&row.record, &self.fonts.regular) - 2.0 - NAME;
             let name = row.team.display_name();
-            let name = if self.width(name, &self.fonts.regular) <= room { name } else { &row.team.abbreviation };
-            self.text(name, &self.fonts.regular, TEXT, NAME, y, room, ROW, 0);
+            // Slightly smaller than other text, so that even "Minnesota Timberwolves" fits.
+            let name = if self.width(name, &self.fonts.widget) <= room { name } else { &row.team.abbreviation };
+            self.text(name, &self.fonts.widget, TEXT, NAME, y, room, ROW, 0);
             for (right, value) in [(WINS, &row.record), (BEHIND, &row.games_behind), (STREAK, &row.streak)] {
                 self.text(value, &self.fonts.regular, TEXT, right - 60.0, y, 60.0, ROW, 2);
             }

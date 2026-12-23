@@ -337,7 +337,12 @@ impl App {
                 if self.details_of.as_ref().is_some_and(|(of, _)| *of == id) {
                     match result {
                         Ok(details) => {
-                            self.animate_games();
+                            if !matches!(self.details, Loaded::Ready(_)) {
+                                self.animate_games();
+                                if let Some(games) = &mut self.games {
+                                    games.reveal = true;
+                                }
+                            }
                             self.details = Loaded::Ready(details);
                         }
                         Err(_) if matches!(self.details, Loaded::Ready(_)) => {} // old ones are better than none
@@ -390,8 +395,12 @@ impl App {
                         self.activate(item);
                     }
                     VK_P => {
-                        if let Some(Item::Game(index) | Item::Pin(index)) = games.current() {
-                            self.activate(Some(Item::Pin(index)));
+                        let index = match games.current() {
+                            Some(Item::Game(index) | Item::Pin(index)) => Some(index),
+                            _ => self.listed_games().iter().position(|game| Some(&game.id) == self.opened.as_ref()),
+                        };
+                        if self.page == Page::Games {
+                            self.activate(index.map(Item::Pin));
                         }
                     }
                     VK_LEFT | VK_RIGHT => {
