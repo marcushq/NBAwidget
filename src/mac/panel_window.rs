@@ -82,8 +82,15 @@ define_class!(
         #[unsafe(method(scrollWheel:))]
         fn scroll_wheel(&self, event: &NSEvent) {
             // A trackpad reports points, a wheel lines.
-            let unit = if event.hasPreciseScrollingDeltas() { 1.0 } else { 20.0 };
-            let amount = -event.scrollingDeltaY() * unit;
+            let distance = |event: &NSEvent| -event.scrollingDeltaY() * if event.hasPreciseScrollingDeltas() { 1.0 } else { 20.0 };
+            let mut amount = distance(event);
+            // A trackpad can be faster than drawing; what is already waiting is drawn together, so that the page never lags.
+            let program = NSApplication::sharedApplication(self.mtm());
+            // SAFETY: an extern constant of Foundation.
+            let mode = unsafe { NSDefaultRunLoopMode };
+            while let Some(next) = program.nextEventMatchingMask_untilDate_inMode_dequeue(NSEventMask::ScrollWheel, None, mode, true) {
+                amount += distance(&next);
+            }
             if amount != 0.0 {
                 dispatch(Event::Scroll(amount as f32));
             }
