@@ -98,7 +98,7 @@ try {
   $list = Rect (Find $games)
   "List:    $(Text $list)"
   if ($list.Bottom -gt $bar.Top -or $list.Top -lt 0 -or $list.Right -gt $screen.Width) { throw 'Games list is off screen or covers the taskbar' }
-  # At 100% scale: 8 px of padding, 116 for the large game, 56 per other game, 88 for the controls.
+  # At 100% scale: 8 px of padding, 120 for the large game, 64 per other game, 88 for the controls.
   $rows = [Math]::Floor(($list.Bottom - $list.Top - 152) / 64)
   "Title:   $(Title $widget)"
   "Rows:    $rows"

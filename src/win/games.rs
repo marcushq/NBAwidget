@@ -736,8 +736,8 @@ impl<'a> Pen<'a> {
 
     /// A tint of the team's color from one side, weak enough to keep the text readable.
     fn team_glow(&self, colors: &[u32], y: f32, height: f32, from_right: bool) {
-        let Some(color) = color::visible(colors, self.dark) else { return };
-        let alpha = if self.dark { 0x5C00_0000 } else { 0x3800_0000 };
+        let Some(color) = color::tint(colors, self.dark) else { return };
+        let alpha = color::tint_alpha(self.dark) << 24;
         let area = self.area(PADDING, y, INNER, height);
         self.canvas.glow_from_edge(area, 4.0 * self.s, area.Width * 0.48, alpha | color, from_right);
     }
