@@ -68,7 +68,14 @@ fn run(window: HWND, jobs: Receiver<Job>) {
         }
         let get = |url: &str| client.as_ref().map_err(Clone::clone)?.get(url);
         let changed = || "ESPN đã đổi định dạng".to_string();
-        let scoreboard = |url: &str| -> Scores { espn::parse(&get(url)?).ok_or_else(changed) };
+        let scoreboard = |url: &str| -> Scores {
+            // Lets tests decide the scores; not part of the released program.
+            #[cfg(debug_assertions)]
+            if let Some(file) = std::env::var_os("NBAWIDGET_SCORES") {
+                return espn::parse(&std::fs::read(file).map_err(|e| e.to_string())?).ok_or_else(changed);
+            }
+            espn::parse(&get(url)?).ok_or_else(changed)
+        };
         match job {
             Job::Refresh => {
                 let scores = scoreboard(espn::URL);

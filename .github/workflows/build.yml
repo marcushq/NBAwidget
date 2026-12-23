@@ -19,6 +19,7 @@ jobs:
       - run: rustup target add $env:TARGET
       - run: cargo test --lib --locked
       - run: cargo build --release --locked --target $env:TARGET
+      - run: cargo build --locked --target $env:TARGET # reads scores from a file, for the tests
       - run: mkdir publish; cp target/$env:TARGET/release/NbaWidget.exe publish/
       - name: Click through the widget
         shell: pwsh

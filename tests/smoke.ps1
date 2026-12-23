@@ -10,6 +10,7 @@ public static class W {
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string c, string t);
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowText(IntPtr h, System.Text.StringBuilder s, int n);
+  [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
   [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
   [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
   [DllImport("user32.dll")] public static extern void mouse_event(uint flags, int x, int y, int data, IntPtr extra);
@@ -104,10 +105,6 @@ try {
   $playing = (Title $widget) -like '* ? *'
   if ($playing) {
     $before = Title $widget
-    if ($before -match ', (Q|\d?OT)') { # live: wait a while for someone to score
-      $score = $before -replace ',.*'
-      foreach ($i in 1..900) { if ((Title $widget) -replace ',.*' -ne $score) { "Score:   $score, now $(Title $widget)"; Shot 'flash'; break }; Start-Sleep -Milliseconds 50 }
-    }
     Click ($list.Left + 60) ($list.Top + 30)
     Start-Sleep 1
     Shot 'details'
@@ -253,6 +250,36 @@ try {
   Stop-Process -Id $app.Id; $app.WaitForExit()
   $app = Start-Process publish/NbaWidget.exe -PassThru
   WaitFor 'settings survive a restart' { (Shown $widget) -and (Rect (Find $widget)).Left -eq $bar.Left }
+  if ($app.HasExited) { throw 'Widget crashed' }
+  Stop-Process -Id $app.Id; $app.WaitForExit()
+
+  # A new score lights up and fades. The debug build takes its scores from a file.
+  $env:NBAWIDGET_SCORES = "$PWD/scores.json"
+  $feed = Get-Content tests/fixtures/espn-scoreboard.json -Raw -Encoding utf8
+  Set-Content $env:NBAWIDGET_SCORES $feed
+  $app = Start-Process target/$env:TARGET/debug/NbaWidget.exe -PassThru
+  WaitFor 'scores come from the file' { (Title $widget) -like 'IND 29 - 37 LAL*' }
+  Start-Sleep 2
+  ClickCenter (Rect (Find $widget))
+  WaitFor 'list opens' { Shown $games }
+  Start-Sleep 1
+  function Light { # corner of the box behind the home score of the large game
+    $r = Rect (Find $games); $dot = [System.Drawing.Bitmap]::new(1, 1)
+    [System.Drawing.Graphics]::FromImage($dot).CopyFromScreen($r.Right - 144, $r.Top + 8 + 22, 0, 0, $dot.Size)
+    $dot.GetPixel(0, 0).Name
+  }
+  $before = Light
+  Set-Content $env:NBAWIDGET_SCORES $feed.Replace('"score": "37"', '"score": "40"')
+  [void][W]::PostMessage((Find $widget), 0x218, 0x12, 0) # "the PC woke up" makes it fetch the scores
+  foreach ($i in 1..100) { if ((Title $widget) -like 'IND 29 - 40*') { break }; Start-Sleep -Milliseconds 10 }
+  Start-Sleep -Milliseconds 100
+  $lit = Light
+  Shot 'flash'
+  Start-Sleep 2
+  "Light:   $before, lit $lit, after $(Light)"
+  if ($lit -eq $before) { throw 'A new score does not light up' }
+  if ((Light) -ne $before) { throw 'The light does not go out' }
+  'OK: a new score lights up and fades'
   if ($app.HasExited) { throw 'Widget crashed' }
 }
 finally { if (-not $app.HasExited) { Stop-Process -Id $app.Id } }
