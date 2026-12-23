@@ -12,7 +12,7 @@ use nbacore::standings::Row;
 use nbacore::{logo, teams};
 use std::ptr::{null, null_mut};
 use std::time::Instant;
-use windows_sys::Win32::Foundation::{HWND, RECT};
+use windows_sys::Win32::Foundation::{HWND, POINT, RECT};
 use windows_sys::Win32::Graphics::Dwm::*;
 use windows_sys::Win32::Graphics::GdiPlus::RectF;
 use windows_sys::Win32::UI::Controls::*;
@@ -112,6 +112,8 @@ pub struct GamesWindow {
     scroll: f32,
     /// Chosen with the keyboard, which needs a visible focus.
     focus: bool,
+    /// Last seen on the screen.
+    mouse: (i32, i32),
     tooltip: HWND,
     tooltip_item: Option<Item>,
     title: String,
@@ -153,7 +155,7 @@ impl GamesWindow {
         }
         GamesWindow {
             window, anchor_right, scale, acrylic, selected: None, hits: vec![], page_height: 0.0, scroll: 0.0,
-            focus: false, tooltip: create_tooltip(window, dark), tooltip_item: None, title: String::new(), canvas: None,
+            focus: false, mouse: (0, 0), tooltip: create_tooltip(window, dark), tooltip_item: None, title: String::new(), canvas: None,
         }
     }
 
@@ -218,7 +220,17 @@ impl GamesWindow {
         self.scroll = 0.0;
     }
 
-    pub fn point_at(&mut self, item: Option<Item>) -> bool {
+    /// The mouse is at a position in the window, or left it. True if that selects something else.
+    pub fn point_at(&mut self, at: Option<(i32, i32)>) -> bool {
+        let mut mouse = POINT { x: 0, y: 0 };
+        unsafe { GetCursorPos(&mut mouse) };
+        // Windows also reports a mouse that lies still, e.g. after drawing; it must not take the focus back.
+        let moved = (mouse.x, mouse.y) != self.mouse;
+        self.mouse = (mouse.x, mouse.y);
+        if self.focus && !moved {
+            return false;
+        }
+        let item = at.and_then(|(x, y)| self.item_at(x, y));
         let changed = item != self.selected;
         if changed {
             self.selected = item;

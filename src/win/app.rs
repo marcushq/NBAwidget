@@ -299,8 +299,7 @@ impl App {
             }
             Event::GamesPointer(at) => {
                 let Some(games) = &mut self.games else { return };
-                let item = at.and_then(|(x, y)| games.item_at(x, y));
-                if games.point_at(item) {
+                if games.point_at(at) {
                     self.draw_games();
                 }
             }

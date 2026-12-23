@@ -151,7 +151,6 @@ try {
   Keys '{TAB}'
   WaitFor 'tab key moves the focus' { (Title $games) -like '*: *' }
   Keys '+{TAB}'
-  Shot 'focus'
 
   ClickCenter (Rect (Find $widget))
   WaitFor 'clicking the widget again closes the list' { -not (Shown $games) }
@@ -175,6 +174,8 @@ try {
   Start-Sleep 2 # logos
   Shot 'settings'
   Keys '{DOWN}'
+  Start-Sleep 1 # long enough for the mouse to take the focus back, which it must not
+  Shot 'focus'
   WaitFor 'down key moves the focus' { (Title $games) -like 'Cài đặt*: *' }
   Keys '{ESC}'
   WaitFor 'escape closes the window' { -not (Shown $games) }
