@@ -139,6 +139,11 @@ impl Shell {
 
     /// Pixels per point of the screen with the item.
     pub fn scale(&self) -> f32 {
+        // Lets tests draw as on a Retina screen; not part of the released program.
+        #[cfg(debug_assertions)]
+        if let Some(scale) = std::env::var("NBAWIDGET_SCALE").ok().and_then(|scale| scale.parse().ok()) {
+            return scale;
+        }
         self.button_window().map_or(2.0, |window| window.backingScaleFactor() as f32)
     }
 

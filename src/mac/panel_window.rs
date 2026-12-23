@@ -130,7 +130,7 @@ impl View {
     /// In pixels, from the top left corner.
     fn position(&self, event: &NSEvent) -> (i32, i32) {
         let at = self.convertPoint_fromView(event.locationInWindow(), None);
-        let scale = self.window().map_or(1.0, |window| window.backingScaleFactor());
+        let scale = self.layer().map_or(1.0, |layer| layer.contentsScale());
         ((at.x * scale) as i32, (at.y * scale) as i32)
     }
 }

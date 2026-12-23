@@ -19,6 +19,7 @@ jobs:
       - run: mac/bundle.sh
       # In the log too, because uploads fail when the artifact quota is full.
       - run: base64 -i target/mac/NbaWidget-mac.zip | fold -w 60000 | sed 's/^/ZIP:/'
+      - run: cargo build --locked
       - run: swiftc -o target/smoke tests/smoke-mac.swift && target/smoke
       - uses: actions/upload-artifact@v4
         continue-on-error: true

@@ -7,7 +7,7 @@ guard ProcessInfo.processInfo.environment["CI"] != nil else { fatalError("This c
 let home = FileManager.default.homeDirectoryForCurrentUser.path
 let settingsFile = home + "/Library/Application Support/NbaWidget/settings.json"
 let agent = home + "/Library/LaunchAgents/io.github.nbawidget.plist"
-let app = Process()
+var app = Process()
 app.executableURL = URL(fileURLWithPath: "target/mac/NBA Widget.app/Contents/MacOS/NbaWidget")
 
 @discardableResult func run(_ path: String, _ arguments: [String]) -> String {
@@ -151,23 +151,28 @@ click(place, right: true)
 pause(3)
 memory("after using everything")
 
-// Most Macs have a Retina screen, unlike those of the CI.
-let all = CGDisplayCopyAllDisplayModes(CGMainDisplayID(), [kCGDisplayShowDuplicateLowResolutionModes: true] as CFDictionary) as! [CGDisplayMode]
-if let retina = all.first(where: { $0.pixelWidth == 2 * $0.width && $0.height >= 700 }) {
-    CGDisplaySetDisplayMode(CGMainDisplayID(), retina, nil)
-    pause(4)
-    say("Item: \(itemPlace()) on Retina, \(retina.width) x \(retina.height)")
-    click(CGPoint(x: itemPlace().midX, y: itemPlace().midY))
-    waitFor("the panel opens on Retina") { panel() != nil }
-    if panel()!.size != first.size { fail("the panel has the same size on Retina: \(panel()!)") }
-    pause(3)
-    clickPanel(60, 230) // hits the right card only if the coordinates are right
-    pause(2)
-    shot("retina")
-    memory("on Retina")
-} else {
-    say("Item: no Retina mode among \(all.count)")
-}
+if !app.isRunning { fail("the program still runs") }
+app.terminate()
+app.waitUntilExit()
+
+// A live game, drawn as on a Retina screen, which the CI does not have. The debug build takes its scores from a file.
+try! "{\"FavoriteTeams\":[\"LAL\"]}".write(toFile: settingsFile, atomically: true, encoding: .utf8)
+app = Process()
+app.executableURL = URL(fileURLWithPath: "target/debug/NbaWidget")
+app.environment = ProcessInfo.processInfo.environment.merging(
+    ["NBAWIDGET_SCALE": "2", "NBAWIDGET_SCORES": "tests/fixtures/espn-scoreboard.json"]) { $1 }
+try! app.run()
+waitFor("the live game of the followed team is shown") { itemTitle().hasPrefix("IND 29 – 37 LAL") }
+say("Item: \(itemTitle())")
+pause(2)
+click(CGPoint(x: itemPlace().midX, y: itemPlace().midY))
+waitFor("the panel has the same size on Retina") { panel()?.size == first.size }
+pause(3)
+shot("live")
+memory("on Retina")
+clickPanel(356, 24) // hits the gear only if the coordinates are right
+clickPanel(99, 228)
+waitFor("clicks hit the right place on Retina") { (settings()["FavoriteTeams"] as? [String]) == [] }
 if !app.isRunning { fail("the program still runs") }
 app.terminate()
 say("DONE")
