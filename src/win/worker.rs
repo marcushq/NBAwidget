@@ -1,6 +1,8 @@
-//! The one background thread. It does all network requests, so the taskbar never waits for them.
+//! The one background thread. It does everything slow, so the taskbar never waits: network requests
+//! and asking Explorer about its buttons.
 
-use super::app::{WM_APP_DAY, WM_APP_LOGO, WM_APP_SCORES, WM_APP_STANDINGS};
+use super::app::{WM_APP_BUTTONS, WM_APP_DAY, WM_APP_LOGO, WM_APP_SCORES, WM_APP_STANDINGS};
+use super::buttons;
 use super::http::Client;
 use super::util::unix_now;
 use nbacore::espn::{self, Scoreboard};
@@ -17,11 +19,14 @@ pub enum Job {
     Refresh,
     Day(u32),
     Standings,
+    /// Look where the taskbar's buttons are.
+    Buttons,
     Logo { url: String, file: PathBuf },
 }
 
 pub type Scores = Result<Scoreboard, String>;
 pub type Day = (u32, Scores);
+pub type Buttons = Vec<(i32, i32)>;
 pub type StandingsResult = Result<Standings, String>;
 
 /// The day on screen. Requests for days that were only clicked past are skipped.
@@ -48,6 +53,7 @@ fn post<T>(window: HWND, message: u32, value: T) {
 }
 
 fn run(window: HWND, jobs: Receiver<Job>) {
+    buttons::start();
     let mut client = Client::new();
     let mut failures = 0;
     let mut due = Instant::now();
@@ -84,6 +90,7 @@ fn run(window: HWND, jobs: Receiver<Job>) {
                     post::<Day>(window, WM_APP_DAY, (day, scoreboard(&espn::day_url(day))));
                 }
             }
+            Job::Buttons => post::<Buttons>(window, WM_APP_BUTTONS, buttons::find().unwrap_or_default()),
             Job::Standings => {
                 let result = get(standings::URL).and_then(|body| standings::parse(&body).ok_or_else(changed));
                 post::<StandingsResult>(window, WM_APP_STANDINGS, result);

@@ -43,6 +43,11 @@ pub struct Fonts {
     pub regular: Font,
     pub semibold: Font,
     pub small: Font,
+    pub score: Font,
+    pub strong_score: Font,
+    /// On the taskbar.
+    pub widget: Font,
+    pub strong_widget: Font,
     pub icon: Font,
     pub small_icon: Font,
     pub tiny_icon: Font,
@@ -66,10 +71,12 @@ impl Fonts {
                 GdipCreateFont(family, size * scale, 0, PIXELS, &mut font);
                 Font(font)
             };
-            let text = family(&["Segoe UI"]);
-            let strong = family(&["Segoe UI Semibold", "Segoe UI"]);
+            let text = family(&["Segoe UI Variable Text", "Segoe UI"]);
+            let strong = family(&["Segoe UI Variable Text Semibold", "Segoe UI Semibold", "Segoe UI"]);
             let icons = family(&["Segoe Fluent Icons", "Segoe MDL2 Assets"]);
-            let (regular, small, semibold) = (font(text, 13.0), font(text, 11.5), font(strong, 13.0));
+            let (regular, small, semibold) = (font(text, 14.0), font(text, 12.0), font(strong, 14.0));
+            let (score, strong_score) = (font(text, 16.0), font(strong, 16.0));
+            let (widget, strong_widget) = (font(text, 13.0), font(strong, 13.0));
             let (icon, small_icon, tiny_icon) = (font(icons, 16.0), font(icons, 12.0), font(icons, 10.0));
             for family in [text, strong, icons] {
                 GdipDeleteFontFamily(family);
@@ -80,7 +87,10 @@ impl Fonts {
             GdipCloneStringFormat(typographic, &mut format);
             GdipSetStringFormatFlags(format, 0x1000 | 0x4000); // no wrap, no clip
             GdipSetStringFormatLineAlign(format, 1); // centered vertically
-            Fonts { scale, regular, semibold, small, icon, small_icon, tiny_icon, format, measuring: Canvas::new(1, 1) }
+            Fonts {
+                scale, regular, semibold, small, score, strong_score, widget, strong_widget, icon, small_icon, tiny_icon,
+                format, measuring: Canvas::new(1, 1),
+            }
         }
     }
 

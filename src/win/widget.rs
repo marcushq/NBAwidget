@@ -9,11 +9,35 @@ use nbacore::{game::Game, logo};
 #[derive(Clone, PartialEq)]
 pub struct Look {
     pub height: i32,
+    pub detail: Detail,
     pub scale: f32,
     pub dark: bool,
     pub stale: bool,
     pub hover: bool,
     pub content: Content,
+}
+
+/// How much fits between the taskbar's buttons.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Detail {
+    Full,
+    /// Logos stand for the team names.
+    NoNames,
+    ScoreOnly,
+}
+
+impl Detail {
+    /// The least room worth using, at 100% scale.
+    pub const MINIMUM: f32 = 180.0;
+
+    /// Judged by the widest possible game, so the layout stays the same while games rotate.
+    pub fn for_width(width: f32) -> Detail {
+        match width {
+            330.0.. => Detail::Full,
+            265.0.. => Detail::NoNames,
+            _ => Detail::ScoreOnly,
+        }
+    }
 }
 
 #[derive(Clone, PartialEq)]
@@ -66,31 +90,34 @@ pub fn draw(look: &Look, fonts: &Fonts, logos: &Logos) -> Canvas {
 
     let (away, home, status) = match &look.content {
         Content::Message(text) => {
-            let width = fonts.width(text, &fonts.regular) + 1.0;
+            let width = fonts.width(text, &fonts.widget) + 1.0;
             let canvas = blank(width + 20.0 * s, look);
-            canvas.text(fonts, text, &fonts.regular, strong, rect(10.0 * s, 0.0, width, height), 0);
+            canvas.text(fonts, text, &fonts.widget, strong, rect(10.0 * s, 0.0, width, height), 0);
             return canvas;
         }
         Content::Game { away, home, status } => (away, home, status),
     };
 
     // Minimum widths keep the text from jumping around as the numbers change.
-    let font = |side: &Side| if side.leads { &fonts.semibold } else { &fonts.regular };
+    let font = |side: &Side| if side.leads { &fonts.strong_widget } else { &fonts.widget };
     let width = |text: &str, side: &Side, minimum: f32| (fonts.width(text, font(side)) + 1.0).max(minimum * s);
     let score = |side: &Side| side.score.map(|n| n.to_string()).unwrap_or_default();
     let (away_score, home_score) = (score(away), score(home));
     let separator = if away.score.is_some() { "-" } else { "@" };
 
-    let away_name_width = width(&away.name, away, 32.0);
-    let home_name_width = width(&home.name, home, 32.0);
+    let name_width = |side: &Side| {
+        if look.detail == Detail::Full || !side.logo_ready { width(&side.name, side, 32.0) } else { 0.0 }
+    };
+    let (away_name_width, home_name_width) = (name_width(away), name_width(home));
     let score_width = |text: &str, side| if text.is_empty() { 0.0 } else { width(text, side, 26.0) + 6.0 * s };
     let (away_score_width, home_score_width) = (score_width(&away_score, away), score_width(&home_score, home));
-    let separator_width = fonts.width(separator, &fonts.regular) + 1.0;
-    let status_width = (fonts.width(status, &fonts.regular) + 1.0).max(56.0 * s);
+    let separator_width = fonts.width(separator, &fonts.widget) + 1.0;
+    let show_status = look.detail != Detail::ScoreOnly || away.score.is_none();
+    let status_width = if !show_status { 0.0 } else { (fonts.width(status, &fonts.widget) + 1.0).max(56.0 * s) + 10.0 * s };
 
     let logo = (logo::WIDTH * s).round();
     let total = 10.0 * s + logo + 6.0 * s + away_name_width + away_score_width + 10.0 * s + separator_width
-        + home_score_width + home_name_width + 6.0 * s + logo + 10.0 * s + status_width + 10.0 * s;
+        + home_score_width + home_name_width + 6.0 * s + logo + status_width + 10.0 * s;
     let canvas = blank(total, look);
 
     let mut x = 10.0 * s;
@@ -104,19 +131,25 @@ pub fn draw(look: &Look, fonts: &Fonts, logos: &Logos) -> Canvas {
     };
     image(x, away);
     x += logo + 6.0 * s;
-    text(x, away_name_width, &away.name, font(away), strong, 0);
+    if away_name_width > 0.0 {
+        text(x, away_name_width, &away.name, font(away), strong, 0);
+    }
     x += away_name_width;
     text(x, away_score_width, &away_score, font(away), strong, 2);
     x += away_score_width + 5.0 * s;
-    text(x, separator_width, separator, &fonts.regular, soft, 0);
+    text(x, separator_width, separator, &fonts.widget, soft, 0);
     x += separator_width + 5.0 * s;
     text(x, home_score_width, &home_score, font(home), strong, 0);
     x += home_score_width;
-    text(x, home_name_width, &home.name, font(home), strong, 2);
+    if home_name_width > 0.0 {
+        text(x, home_name_width, &home.name, font(home), strong, 2);
+    }
     x += home_name_width + 6.0 * s;
     image(x, home);
     x += logo + 10.0 * s;
-    text(x, status_width, status, &fonts.regular, soft, 0);
+    if show_status {
+        text(x, status_width, status, &fonts.widget, soft, 0);
+    }
     canvas
 }
 

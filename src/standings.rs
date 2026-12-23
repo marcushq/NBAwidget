@@ -93,7 +93,7 @@ fn row(entry: &Entry) -> (u32, Row) {
         team: Team { abbreviation: entry.team.abbreviation.to_string(), name: entry.team.name.to_string(), score: None, logo },
         record: format!("{}-{}", stat("wins"), stat("losses")),
         games_behind: stat("gamesbehind").into(),
-        streak: stat("streak").into(),
+        streak: stat("streak").replace('W', "T").replace('L', "B"), // thắng, bại
     };
     (stat("playoffseed").parse().unwrap_or(u32::MAX), row)
 }
@@ -109,7 +109,7 @@ mod tests {
         let top: Vec<_> = standings.west[..3].iter().map(|r| r.team.abbreviation.as_str()).collect();
         assert_eq!(top, ["SA", "LAL", "HOU"]);
         let lakers = &standings.west[1];
-        assert_eq!((&*lakers.record, &*lakers.games_behind, &*lakers.streak), ("23-6", "1", "W5"));
+        assert_eq!((&*lakers.record, &*lakers.games_behind, &*lakers.streak), ("23-6", "1", "T5"));
         assert_eq!(lakers.team.logo.as_deref(), Some("https://a.espncdn.com/i/teamlogos/nba/500/scoreboard/lal.png"));
         assert!(standings.west.iter().all(|r| crate::teams::is_west(&r.team.abbreviation)));
         assert!(!standings.east.iter().any(|r| crate::teams::is_west(&r.team.abbreviation)));

@@ -2,7 +2,7 @@
 # It changes the user's widget settings and startup entry, so it only runs on CI.
 $ErrorActionPreference = 'Stop'
 if (-not $env:CI) { throw 'This script changes user settings; it is meant for CI only.' }
-Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing, UIAutomationClient, UIAutomationTypes
 Add-Type @'
 using System; using System.Runtime.InteropServices;
 public struct RECT { public int Left, Top, Right, Bottom; }
@@ -30,6 +30,19 @@ function WaitFor($what, [scriptblock]$condition) {
   foreach ($i in 1..50) { if (& $condition) { "OK: $what"; return }; Start-Sleep -Milliseconds 200 }
   Shot 'failure'
   throw "FAILED: $what"
+}
+function Keys($keys) { [System.Windows.Forms.SendKeys]::SendWait($keys) }
+# The widget must not cover any button of the taskbar.
+function AssertNoOverlap($what) {
+  $r = Rect (Find $widget)
+  $root = [System.Windows.Automation.AutomationElement]::FromHandle([W]::FindWindow('Shell_TrayWnd', [NullString]::Value))
+  $isButton = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button)
+  $buttons = @($root.FindAll('Descendants', $isButton) | ForEach-Object { $_.Current } | Where-Object { $_.BoundingRectangle.Width -gt 0 })
+  "Widget ($what): $(Text $r), $($buttons.Count) taskbar buttons"
+  if (-not $buttons) { throw 'No taskbar buttons found' }
+  foreach ($b in $buttons) {
+    if ($b.BoundingRectangle.Left -lt $r.Right -and $b.BoundingRectangle.Right -gt $r.Left) { Shot 'failure'; throw "Widget covers '$($b.Name)' ($what)" }
+  }
 }
 function Click($x, $y, [switch]$right) {
   [void][W]::SetCursorPos($x, $y); Start-Sleep -Milliseconds 200
@@ -76,6 +89,7 @@ try {
   }
 
   AssertColorMatches 'default'
+  AssertNoOverlap 'default'
 
   ClickCenter $place
   WaitFor 'left click opens the games list' { Shown $games }
@@ -112,9 +126,9 @@ try {
   ClickControl 24 70
   WaitFor 'left arrow again goes further back' { (Title $games) -ne $earlier -and (Title $games) -match ' trận$' }
   "Title:   $(Title $games)"
-  ClickControl 306 70
+  ClickControl 326 70
   WaitFor 'back to the current day' { (Title $games) -eq $today }
-  ClickControl 152 70
+  ClickControl 184 70
   WaitFor 'right arrow shows a later day' { (Title $games) -notin $today, $earlier -and (Title $games) -match ' trận$' }
   "Title:   $(Title $games)"
   Start-Sleep 1
@@ -130,10 +144,14 @@ try {
   # The same with the keyboard, from the later day that was left open.
   [System.Windows.Forms.SendKeys]::SendWait('{LEFT}')
   WaitFor 'left key goes back to the current day' { (Title $games) -eq $today }
-  [System.Windows.Forms.SendKeys]::SendWait('{TAB}')
-  WaitFor 'tab key opens the standings' { (Title $games) -like 'Bảng xếp hạng NBA, miền Đông*' }
+  Keys '^{TAB}'
+  WaitFor 'ctrl+tab opens the standings' { (Title $games) -like 'Bảng xếp hạng NBA, miền Đông*' }
   [System.Windows.Forms.SendKeys]::SendWait('{RIGHT}')
   WaitFor 'right key changes the conference' { (Title $games) -like 'Bảng xếp hạng NBA, miền Tây*' }
+  Keys '{TAB}'
+  WaitFor 'tab key moves the focus' { (Title $games) -like '*: Miền *' -or (Title $games) -like '*: Trận đấu' }
+  Keys '+{TAB}'
+  Shot 'focus'
 
   ClickCenter (Rect (Find $widget))
   WaitFor 'clicking the widget again closes the list' { -not (Shown $games) }
@@ -141,10 +159,12 @@ try {
 
   ClickCenter (Rect (Find $widget))
   WaitFor 'list reopens' { Shown $games }
-  ClickControl 334 24
+  ClickControl 354 24
   WaitFor 'settings page opens' { (Title $games) -like 'Cài đặt*' }
   Start-Sleep 1
-  ClickSetting 92 184 # Los Angeles Lakers
+  Shot 'tooltip'
+  Start-Sleep 1
+  ClickSetting 97 184 # Los Angeles Lakers
   WaitFor 'favorite is saved' { (Test-Path $settingsFile) -and (Get-Content $settingsFile -Raw | ConvertFrom-Json).FavoriteTeams -contains 'LAL' }
   ClickSetting 180 384
   WaitFor 'startup entry is written' { (Get-ItemProperty $runKey).NbaWidget -like '*NbaWidget.exe*' }
@@ -154,8 +174,28 @@ try {
   WaitFor 'widget moves to the left' { (Rect (Find $widget)).Left -eq $bar.Left }
   Start-Sleep 2 # logos
   Shot 'settings'
-  [System.Windows.Forms.SendKeys]::SendWait('{ESC}')
+  Keys '{DOWN}'
+  WaitFor 'down key moves the focus' { (Title $games) -like 'Cài đặt*: *' }
+  Keys '{ESC}'
   WaitFor 'escape closes the window' { -not (Shown $games) }
+
+  # Offline: the scores stay, marked as old, with a way to try again.
+  New-NetFirewallRule -DisplayName NbaWidgetTest -Direction Outbound -Program (Resolve-Path publish/NbaWidget.exe).Path -Action Block | Out-Null
+  Get-NetFirewallProfile | Where-Object Enabled -eq 'False' | Set-NetFirewallProfile -Enabled True
+  ClickCenter (Rect (Find $widget))
+  Start-Sleep 1
+  ClickControl 144 24 # standings are recent, so they still show
+  Start-Sleep 1
+  ClickControl 52 24
+  ClickControl 24 70 # a day that cannot be loaded
+  Start-Sleep 5
+  Shot 'offline'
+  "Title offline: $(Title $games)"
+  Remove-NetFirewallRule -DisplayName NbaWidgetTest
+  $r = Rect (Find $games); Click ($r.Right - 56) ($r.Top + 34)
+  WaitFor 'try again loads the day' { (Title $games) -match '[1-9]\d* trận$' }
+  Keys '{ESC}'
+  Start-Sleep 1
 
   ClickCenter (Rect (Find $widget)) -right
   Start-Sleep 1
@@ -171,6 +211,7 @@ try {
   WaitFor 'widget returns after Explorer restarts' { (Shown $widget) -and (Rect (Find $widget)).Left -eq $bar.Left }
   Start-Sleep 4
   AssertColorMatches 'dark'
+  AssertNoOverlap 'dark'
   ClickCenter (Rect (Find $widget))
   WaitFor 'list opens in dark mode' { Shown $games }
   if ($playing) {

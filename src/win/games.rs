@@ -11,17 +11,19 @@ use nbacore::rotator::Rotator;
 use nbacore::standings::Row;
 use nbacore::{logo, teams};
 use std::ptr::{null, null_mut};
+use std::time::Instant;
 use windows_sys::Win32::Foundation::{HWND, RECT};
 use windows_sys::Win32::Graphics::Dwm::*;
 use windows_sys::Win32::Graphics::GdiPlus::RectF;
-use windows_sys::Win32::UI::Controls::MARGINS;
+use windows_sys::Win32::UI::Controls::*;
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
 pub const CLASS: &str = "NbaWidget.Games";
-const WIDTH: f32 = 360.0;
+const WIDTH: f32 = 380.0;
 const PADDING: f32 = 8.0;
 const INNER: f32 = WIDTH - 2.0 * PADDING;
 const GAME: f32 = 56.0; // of which 4 between cards
+/// Also the space for each group's name in the standings.
 const HEADER: f32 = 28.0;
 const RANK: f32 = 26.0;
 const EMPTY: f32 = 52.0;
@@ -51,6 +53,7 @@ pub enum Item {
     Previous,
     Next,
     Today,
+    Retry,
     East,
     West,
     GamesTab,
@@ -76,6 +79,9 @@ pub struct Content<'a> {
     /// On another day, offers the way back.
     pub away_from_today: bool,
     pub status: &'a str,
+    /// Offers to try again: the scores are old, or there is nothing to show.
+    pub offline: bool,
+    pub failed: bool,
     /// The list still shows the previous day.
     pub loading: bool,
     pub rotator: &'a Rotator,
@@ -87,6 +93,9 @@ struct Hit {
     area: RectF,
     /// Scrolls with the page, as opposed to the controls below it.
     in_page: bool,
+    /// For screen readers, and as a tooltip where the control has no text.
+    label: String,
+    tooltip: bool,
 }
 
 pub struct GamesWindow {
@@ -101,12 +110,30 @@ pub struct GamesWindow {
     hits: Vec<Hit>,
     page_height: f32,
     scroll: f32,
+    /// Chosen with the keyboard, which needs a visible focus.
+    focus: bool,
+    tooltip: HWND,
+    tooltip_item: Option<Item>,
     title: String,
     canvas: Option<Canvas>,
 }
 
 fn set_attribute(window: HWND, attribute: i32, value: i32) -> bool {
     unsafe { DwmSetWindowAttribute(window, attribute as u32, (&value as *const i32).cast(), 4) >= 0 }
+}
+
+fn create_tooltip(owner: HWND, dark: bool) -> HWND {
+    unsafe {
+        let classes = INITCOMMONCONTROLSEX { dwSize: size_of::<INITCOMMONCONTROLSEX>() as u32, dwICC: ICC_BAR_CLASSES };
+        InitCommonControlsEx(&classes);
+        // Windows destroys it together with its owner.
+        let tooltip = CreateWindowExW(WS_EX_TOPMOST, TOOLTIPS_CLASSW, null(), WS_POPUP | TTS_NOPREFIX | TTS_ALWAYSTIP,
+            CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT, owner, null_mut(), instance(), null());
+        if dark {
+            SetWindowTheme(tooltip, wide("DarkMode_Explorer").as_ptr(), null());
+        }
+        tooltip
+    }
 }
 
 impl GamesWindow {
@@ -126,7 +153,7 @@ impl GamesWindow {
         }
         GamesWindow {
             window, anchor_right, scale, acrylic, selected: None, hits: vec![], page_height: 0.0, scroll: 0.0,
-            title: String::new(), canvas: None,
+            focus: false, tooltip: create_tooltip(window, dark), tooltip_item: None, title: String::new(), canvas: None,
         }
     }
 
@@ -143,7 +170,7 @@ impl GamesWindow {
                 SetWindowPos(self.window, null_mut(), target.left, target.top + offset as i32, 0, 0,
                     SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
             };
-            const FRAMES: i32 = 9;
+            const DURATION: f32 = 0.167;
             if animate != 0 {
                 move_to(distance);
             }
@@ -151,10 +178,14 @@ impl GamesWindow {
             SetForegroundWindow(self.window);
             self.paint();
             if animate != 0 {
-                for frame in 1..=FRAMES {
-                    DwmFlush(); // waits for the next screen refresh
-                    let left = 1.0 - frame as f32 / FRAMES as f32;
+                let start = Instant::now();
+                loop {
+                    DwmFlush(); // waits for the next screen refresh, however fast the screen is
+                    let left = (1.0 - start.elapsed().as_secs_f32() / DURATION).max(0.0);
                     move_to(distance * left * left * left);
+                    if left == 0.0 {
+                        break;
+                    }
                 }
             }
         }
@@ -187,6 +218,35 @@ impl GamesWindow {
         self.scroll = 0.0;
     }
 
+    pub fn point_at(&mut self, item: Option<Item>) -> bool {
+        let changed = item != self.selected;
+        if changed {
+            self.selected = item;
+            self.focus = false;
+        }
+        changed
+    }
+
+    /// Moves the focus to the nearest control above (-1) or below (1).
+    pub fn select_vertically(&mut self, step: f32) {
+        let center = |r: &RectF| (r.X + r.Width / 2.0, r.Y + r.Height / 2.0);
+        let Some(current) = self.hits.iter().find(|hit| Some(hit.item) == self.selected) else {
+            return self.select_next(step as isize);
+        };
+        let (x, y) = center(&current.area);
+        let distance = |hit: &Hit| {
+            let (other_x, other_y) = center(&hit.area);
+            let rows = (other_y - y) * step;
+            // Any control in the next row is closer than one further on.
+            (rows > 4.0).then_some(rows * 100.0 + (other_x - x).abs())
+        };
+        let nearest = (0..self.hits.len()).filter_map(|index| Some((distance(&self.hits[index])?, index)))
+            .min_by(|a, b| a.0.total_cmp(&b.0));
+        if let Some((_, index)) = nearest {
+            self.focus_on(index);
+        }
+    }
+
     pub fn select_next(&mut self, step: isize) {
         if self.hits.is_empty() {
             return;
@@ -197,8 +257,13 @@ impl GamesWindow {
             None if step > 0 => 0,
             None => self.hits.len() - 1,
         };
+        self.focus_on(index);
+    }
+
+    fn focus_on(&mut self, index: usize) {
         let hit = &self.hits[index];
         self.selected = Some(hit.item);
+        self.focus = true;
         if hit.in_page {
             let top = hit.area.Y - PADDING + self.scroll;
             self.scroll = self.scroll.clamp((top + hit.area.Height - self.page_height).min(top), top);
@@ -210,18 +275,20 @@ impl GamesWindow {
         let (work, s, gap) = (monitor.rcWork, self.scale, 12.0);
         let full = match &content.page {
             Page::Games { games, .. } if !games.is_empty() => games.len() as f32 * GAME - 4.0,
-            Page::Standings { rows, .. } if !rows.is_empty() => HEADER + rows.len() as f32 * RANK + 6.0,
+            Page::Standings { rows, .. } if !rows.is_empty() => HEADER + rows.len() as f32 * RANK + 2.0 * HEADER + 6.0,
             Page::Settings { .. } => {
                 SETTINGS_TOP + teams::ALL.len().div_ceil(TILE_COLUMNS) as f32 * TILE.1 + 4.0 + 2.0 * SWITCH
             }
             _ => EMPTY,
         };
-        let room = (work.bottom - work.top) as f32 / s - 2.0 * gap - PADDING - NAVIGATION - FOOTER;
+        // The settings have nothing to navigate.
+        let navigation = if matches!(content.page, Page::Settings { .. }) { PADDING } else { NAVIGATION };
+        let room = (work.bottom - work.top) as f32 / s - 2.0 * gap - PADDING - navigation - FOOTER;
         self.page_height = full.min(room.max(GAME));
         self.scroll = self.scroll.clamp(0.0, full - self.page_height);
         self.hits.clear();
 
-        let total = PADDING + self.page_height + NAVIGATION + FOOTER;
+        let total = PADDING + self.page_height + navigation + FOOTER;
         let (width, height) = ((WIDTH * s) as i32, (total * s) as i32);
         let canvas = match self.canvas.take() {
             Some(canvas) if (canvas.width, canvas.height) == (width, height) => canvas,
@@ -229,7 +296,7 @@ impl GamesWindow {
         };
         let colors = Colors::new(content.dark);
         // Over the blur, a tint keeps text readable on any wallpaper, also when Windows shows plain gray instead.
-        canvas.clear(if self.acrylic { colors.background & 0x00FF_FFFF | 0x9900_0000 } else { colors.background });
+        canvas.clear(if self.acrylic { colors.background & 0x00FF_FFFF | 0xD900_0000 } else { colors.background });
         let mut pen = Pen { canvas: &canvas, fonts, logos, s, dark: content.dark, colors, hits: &mut self.hits, selected: self.selected };
 
         canvas.clip(Some(pen.area(0.0, PADDING, WIDTH, self.page_height)));
@@ -243,7 +310,8 @@ impl GamesWindow {
                     let y = top + index as f32 * GAME;
                     let area = rect(PADDING, y, INNER, GAME - 4.0);
                     if *pinnable {
-                        pen.hits.push(Hit { item: Item::Game(index), area, in_page: true });
+                        let label = describe(game, content.rotator);
+                        pen.hits.push(Hit { item: Item::Game(index), area, in_page: true, label, tooltip: false });
                     }
                     if y + GAME > PADDING && y < PADDING + self.page_height {
                         pen.game(game, y, *pinnable && pen.selected == Some(Item::Game(index)), content.rotator);
@@ -255,7 +323,15 @@ impl GamesWindow {
             Page::Settings { favorites, on_left, autostart } => pen.settings(top, favorites, *on_left, *autostart),
             _ => {
                 pen.card(PADDING, PADDING, INNER, EMPTY, false);
-                pen.text(content.message, &fonts.regular, pen.colors.soft, PADDING, PADDING, INNER, EMPTY, 1);
+                if content.failed {
+                    pen.text(content.message, &fonts.regular, pen.colors.soft, PADDING + 12.0, PADDING, INNER - 108.0, EMPTY, 0);
+                    pen.button(Item::Retry, "Thử lại", PADDING + INNER - 88.0, PADDING + 10.0, 80.0, pen.colors.accent);
+                    if let Some(hit) = pen.hits.last_mut() {
+                        hit.in_page = true;
+                    }
+                } else {
+                    pen.text(content.message, &fonts.regular, pen.colors.soft, PADDING, PADDING, INNER, EMPTY, 1);
+                }
             }
         }
         if full > self.page_height {
@@ -268,9 +344,9 @@ impl GamesWindow {
         let y = PADDING + self.page_height + 6.0;
         match &content.page {
             Page::Games { .. } => {
-                pen.icon_button(Item::Previous, ICON_BACK, PADDING, y, content.can_go_back);
-                pen.icon_button(Item::Next, ICON_FORWARD, PADDING + 128.0, y, content.can_go_forward);
-                pen.text(content.day, &fonts.semibold, pen.colors.text, PADDING + 32.0, y, 96.0, 32.0, 1);
+                pen.icon_button(Item::Previous, ICON_BACK, "Xem ngày trước", PADDING, y, content.can_go_back);
+                pen.icon_button(Item::Next, ICON_FORWARD, "Xem ngày sau", PADDING + 160.0, y, content.can_go_forward);
+                pen.text(content.day, &fonts.semibold, pen.colors.text, PADDING + 32.0, y, 128.0, 32.0, 1);
                 if content.away_from_today {
                     pen.button(Item::Today, "Về hiện tại", PADDING + INNER - 92.0, y, 92.0, pen.colors.accent);
                 }
@@ -281,9 +357,14 @@ impl GamesWindow {
             }
             Page::Settings { .. } => {}
         }
-        if !content.away_from_today {
-            let (x, width) = (PADDING + 184.0, INNER - 184.0 - 8.0);
-            pen.text(content.status, &fonts.small, pen.colors.soft, x, y, width, 32.0, 2);
+        if !content.away_from_today && !matches!(content.page, Page::Settings { .. }) {
+            let (x, width) = (PADDING + 200.0, INNER - 200.0 - 8.0);
+            if content.offline && !content.failed {
+                pen.text("Mất kết nối", &fonts.small, pen.colors.live, x, y, width - 72.0, 32.0, 2);
+                pen.button(Item::Retry, "Thử lại", PADDING + INNER - 72.0, y, 72.0, pen.colors.accent);
+            } else {
+                pen.text(content.status, &fonts.small, pen.colors.soft, x, y, width, 32.0, 2);
+            }
         }
 
         let y = total - FOOTER;
@@ -293,14 +374,33 @@ impl GamesWindow {
         pen.tab(Item::StandingsTab, "Xếp hạng", PADDING + 92.0, y + 6.0, matches!(content.page, Page::Standings { .. }));
         let on_settings = matches!(content.page, Page::Settings { .. });
         let x = PADDING + INNER - 36.0;
-        pen.hit(Item::Settings, x, y + 6.0, 36.0, 36.0);
-        let color = if on_settings { pen.colors.accent } else { pen.colors.text };
-        pen.text(ICON_SETTINGS, &fonts.icon, color, x, y + 6.0, 36.0, 36.0, 1);
-
-        if self.title != content.title {
-            self.title = content.title.into();
-            unsafe { SetWindowTextW(self.window, wide(content.title).as_ptr()) };
+        pen.hit(Item::Settings, "Cài đặt", true, x, y + 6.0, 36.0, 36.0);
+        pen.text(ICON_SETTINGS, &fonts.icon, pen.colors.text, x, y + 6.0, 36.0, 34.0, 1);
+        if on_settings {
+            pen.fill(x + 10.0, y + 37.0, 16.0, 3.0, 1.5, pen.colors.accent);
         }
+        let (text_color, selected) = (pen.colors.text, self.selected);
+        let hit = self.hits.iter().find(|hit| Some(hit.item) == selected);
+        if let Some(hit) = hit.filter(|_| self.focus) {
+            if hit.in_page {
+                canvas.clip(Some(rect(0.0, (PADDING - 2.0) * s, WIDTH * s, (self.page_height + 4.0) * s)));
+            }
+            let r = &hit.area;
+            let area = rect((r.X + 1.0) * s, (r.Y + 1.0) * s, (r.Width - 2.0) * s, (r.Height - 2.0) * s);
+            canvas.outline(area, 4.0 * s, 2.0 * s, text_color);
+            canvas.clip(None);
+        }
+
+        // Screen readers read the title aloud when it changes, which tells what the keyboard is on.
+        let title = match hit.filter(|_| self.focus) {
+            Some(hit) => format!("{}: {}", content.title, hit.label),
+            None => content.title.to_string(),
+        };
+        if self.title != title {
+            unsafe { SetWindowTextW(self.window, wide(&title).as_ptr()) };
+            self.title = title;
+        }
+        self.update_tooltip();
         let gap = (gap * s) as i32;
         let x = (self.anchor_right.min(work.right - gap) - width).max(work.left + gap);
         // The work area starts lower than the monitor only when the taskbar is at the top.
@@ -309,6 +409,46 @@ impl GamesWindow {
         self.canvas = Some(canvas);
         self.paint();
     }
+}
+
+impl GamesWindow {
+    /// Shows the name of the icon under the mouse, after the usual delay.
+    fn update_tooltip(&mut self) {
+        let hit = self.hits.iter().find(|hit| hit.tooltip && !self.focus && Some(hit.item) == self.selected);
+        let item = hit.map(|hit| hit.item);
+        if item == self.tooltip_item {
+            return;
+        }
+        self.tooltip_item = item;
+        unsafe {
+            let mut tool: TTTOOLINFOW = std::mem::zeroed();
+            tool.cbSize = size_of::<TTTOOLINFOW>() as u32;
+            tool.uFlags = TTF_SUBCLASS;
+            tool.hwnd = self.window;
+            tool.uId = 1;
+            SendMessageW(self.tooltip, TTM_DELTOOLW, 0, &tool as *const _ as isize);
+            if let Some(hit) = hit {
+                let (r, s) = (&hit.area, self.scale);
+                tool.rect = RECT {
+                    left: (r.X * s) as i32, top: (r.Y * s) as i32,
+                    right: ((r.X + r.Width) * s) as i32, bottom: ((r.Y + r.Height) * s) as i32,
+                };
+                let mut text = wide(&hit.label);
+                tool.lpszText = text.as_mut_ptr(); // copied by the tooltip
+                SendMessageW(self.tooltip, TTM_ADDTOOLW, 0, &tool as *const _ as isize);
+            }
+        }
+    }
+}
+
+fn describe(game: &Game, rotator: &Rotator) -> String {
+    let side = |team: &Team| match team.score {
+        Some(score) => format!("{} {score}", team.display_name()),
+        None => team.display_name().to_string(),
+    };
+    let pinned = if rotator.is_pinned(game) { ", đang ghim" } else { "" };
+    let status = game.display_status(to_local(game.start), now().0);
+    format!("{}, {}, {status}{pinned}", side(&game.away), side(&game.home))
 }
 
 /// Windows 11's own values for these roles.
@@ -383,21 +523,22 @@ impl<'a> Pen<'a> {
     }
 
     /// Makes an area below the page clickable and lights it up under the mouse.
-    fn hit(&mut self, item: Item, x: f32, y: f32, width: f32, height: f32) {
-        self.hits.push(Hit { item, area: rect(x, y, width, height), in_page: false });
+    #[allow(clippy::too_many_arguments)]
+    fn hit(&mut self, item: Item, label: &str, tooltip: bool, x: f32, y: f32, width: f32, height: f32) {
+        self.hits.push(Hit { item, area: rect(x, y, width, height), in_page: false, label: label.into(), tooltip });
         if self.selected == Some(item) {
             self.fill(x, y, width, height, 4.0, self.colors.hover);
         }
     }
 
     fn button(&mut self, item: Item, label: &str, x: f32, y: f32, width: f32, color: u32) {
-        self.hit(item, x, y, width, 32.0);
+        self.hit(item, label, false, x, y, width, 32.0);
         self.text(label, &self.fonts.regular, color, x, y, width, 32.0, 1);
     }
 
-    fn icon_button(&mut self, item: Item, icon: &str, x: f32, y: f32, enabled: bool) {
+    fn icon_button(&mut self, item: Item, icon: &str, label: &str, x: f32, y: f32, enabled: bool) {
         if enabled {
-            self.hit(item, x, y, 32.0, 32.0);
+            self.hit(item, label, true, x, y, 32.0, 32.0);
         }
         let color = if enabled { self.colors.text } else { self.colors.faint };
         self.text(icon, &self.fonts.small_icon, color, x, y, 32.0, 32.0, 1);
@@ -405,7 +546,7 @@ impl<'a> Pen<'a> {
 
     /// One of several; the current one is filled with the accent color.
     fn choice(&mut self, item: Item, label: &str, x: f32, y: f32, current: bool) {
-        self.hit(item, x, y, 88.0, 32.0);
+        self.hit(item, label, false, x, y, 88.0, 32.0);
         if current {
             self.fill(x, y, 88.0, 32.0, 4.0, self.colors.accent);
         }
@@ -415,7 +556,7 @@ impl<'a> Pen<'a> {
 
     /// The current one is underlined with the accent color.
     fn tab(&mut self, item: Item, label: &str, x: f32, y: f32, current: bool) {
-        self.hit(item, x, y, 88.0, 36.0);
+        self.hit(item, label, false, x, y, 88.0, 36.0);
         let font = if current { &self.fonts.semibold } else { &self.fonts.regular };
         let color = if current { self.colors.text } else { self.colors.soft };
         self.text(label, font, color, x, y, 88.0, 34.0, 1);
@@ -449,21 +590,22 @@ impl<'a> Pen<'a> {
 
     fn game(&mut self, game: &Game, top: f32, hover: bool, rotator: &Rotator) {
         self.card(PADDING, top, INNER, GAME - 4.0, hover);
-        let left = PADDING + 10.0;
+        let left = PADDING + 12.0;
         // Without a leader both teams are equally strong.
         let tied = !game.away_leads() && !game.home_leads();
         for (line, team, leads) in [(0.0, &game.away, game.away_leads()), (1.0, &game.home, game.home_leads())] {
             let y = top + 2.0 + line * 24.0;
-            self.team(team, leads, left, y, 200.0, rotator);
+            self.team(team, leads, left, y, 204.0, rotator);
             if let Some(score) = team.score {
-                let (font, mut color) = self.emphasis(leads);
+                let (_, mut color) = self.emphasis(leads);
+                let font = if leads { &self.fonts.strong_score } else { &self.fonts.score };
                 if tied {
                     color = self.colors.text;
                 }
-                self.text(&score.to_string(), font, color, left + 194.0, y, 36.0, 24.0, 2);
+                self.text(&score.to_string(), font, color, left + 200.0, y, 40.0, 24.0, 2);
             }
         }
-        let side = PADDING + INNER - 10.0 - 88.0;
+        let side = PADDING + INNER - 12.0 - 88.0;
         let status = game.display_status(to_local(game.start), now().0);
         let live = game.state == State::Live;
         let (font, color) = if live { (&self.fonts.semibold, self.colors.live) } else { (&self.fonts.regular, self.colors.soft) };
@@ -487,25 +629,35 @@ impl<'a> Pen<'a> {
 
     fn standings(&mut self, rows: &[Row], top: f32, height: f32, rotator: &Rotator) {
         self.card(PADDING, top, INNER, height, false);
-        let left = PADDING + 10.0;
-        // Position from `left` and width.
-        let columns = [(214.0, 44.0), (258.0, 36.0), (294.0, 30.0)];
-        for ((x, width), label) in columns.into_iter().zip(["W-L", "GB", "Str"]) {
-            self.text(label, &self.fonts.small, self.colors.soft, left + x, top + 2.0, width, HEADER, 2);
+        let left = PADDING + 12.0;
+        // Position from `left` and width: thắng-bại, số trận kém đội đầu, chuỗi.
+        let columns = [(212.0, 44.0), (256.0, 40.0), (296.0, 44.0)];
+        for ((x, width), label) in columns.into_iter().zip(["T-B", "Kém", "Chuỗi"]) {
+            self.text(label, &self.fonts.small, self.colors.soft, left + x, top, width, HEADER, 2);
         }
+        let mut y = top;
         for (index, row) in rows.iter().enumerate() {
-            let y = top + HEADER + index as f32 * RANK;
-            // Six teams go to the playoffs directly, the next four through the play-in.
-            if index == 6 || index == 10 {
-                self.canvas.fill(self.area(left, y, INNER - 20.0, 1.0 / self.s), self.colors.faint);
+            let group = match index {
+                0 => "Vào thẳng playoffs",
+                6 => "Đá play-in",
+                10 => "Ngoài playoffs",
+                _ => "",
+            };
+            if !group.is_empty() {
+                if index > 0 {
+                    self.canvas.fill(self.area(left, y + 2.0, INNER - 24.0, 1.0 / self.s), self.colors.faint);
+                }
+                self.text(group, &self.fonts.small, self.colors.soft, left, y + 1.0, 200.0, HEADER, 0);
+                y += HEADER;
             }
             let favorite = rotator.is_favorite(&row.team);
             self.text(&(index + 1).to_string(), &self.fonts.small, self.colors.soft, left - 2.0, y, 18.0, RANK, 2);
-            self.team(&row.team, favorite, left + 24.0, y + 1.0, 204.0, rotator);
+            self.team(&row.team, favorite, left + 24.0, y + 1.0, 200.0, rotator);
             let (font, _) = self.emphasis(favorite);
             for ((x, width), value) in columns.into_iter().zip([&row.record, &row.games_behind, &row.streak]) {
                 self.text(value, font, self.colors.text, left + x, y, width, RANK, 2);
             }
+            y += RANK;
         }
     }
 
@@ -513,14 +665,15 @@ impl<'a> Pen<'a> {
         self.text("Đội yêu thích", &self.fonts.semibold, self.colors.text, PADDING + 4.0, top, INNER, 24.0, 0);
         self.text("Khi đội yêu thích đang đấu, widget chỉ hiện trận của các đội đó.", &self.fonts.small,
             self.colors.soft, PADDING + 4.0, top + 22.0, INNER, 20.0, 0);
-        for (index, (abbreviation, _)) in teams::ALL.iter().enumerate() {
+        for (index, (abbreviation, name)) in teams::ALL.iter().enumerate() {
             let x = PADDING + (index % TILE_COLUMNS) as f32 * TILE.0;
             let y = top + SETTINGS_TOP + (index / TILE_COLUMNS) as f32 * TILE.1;
             let (width, height) = (TILE.0 - 4.0, TILE.1 - 4.0);
             let item = Item::Team(index);
-            self.hits.push(Hit { item, area: rect(x, y, width, height), in_page: true });
-            self.card(x, y, width, height, self.selected == Some(item));
             let favorite = favorites.iter().any(|team| team == abbreviation);
+            let label = if favorite { format!("{name}, yêu thích") } else { name.to_string() };
+            self.hits.push(Hit { item, area: rect(x, y, width, height), in_page: true, label, tooltip: true });
+            self.card(x, y, width, height, self.selected == Some(item));
             if favorite {
                 let area = self.area(x + 1.0, y + 1.0, width - 2.0, height - 2.0);
                 self.canvas.outline(area, 4.0 * self.s, 2.0 * self.s, self.colors.accent);
@@ -531,12 +684,13 @@ impl<'a> Pen<'a> {
         }
         let y = top + SETTINGS_TOP + teams::ALL.len().div_ceil(TILE_COLUMNS) as f32 * TILE.1 + 4.0;
         self.switch(Item::SideSwitch, "Đặt widget bên trái taskbar", y, on_left);
-        self.switch(Item::AutostartSwitch, "Chạy cùng Windows", y + SWITCH, autostart);
+        self.switch(Item::AutostartSwitch, "Khởi động cùng Windows", y + SWITCH, autostart);
     }
 
     fn switch(&mut self, item: Item, label: &str, y: f32, on: bool) {
         let height = SWITCH - 4.0;
-        self.hits.push(Hit { item, area: rect(PADDING, y, INNER, height), in_page: true });
+        let state = format!("{label}, {}", if on { "bật" } else { "tắt" });
+        self.hits.push(Hit { item, area: rect(PADDING, y, INNER, height), in_page: true, label: state, tooltip: false });
         self.card(PADDING, y, INNER, height, self.selected == Some(item));
         self.text(label, &self.fonts.regular, self.colors.text, PADDING + 12.0, y, INNER - 80.0, height, 0);
         let (x, y) = (PADDING + INNER - 52.0, y + (height - 20.0) / 2.0);

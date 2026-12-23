@@ -3,11 +3,12 @@ use super::gfx::{self, Fonts};
 use super::logos::Logos;
 use super::tray::{self, Command, Tray};
 use super::util::*;
-use super::widget::{self, Content, Look};
-use super::worker::{self, Day, Job, Scores, StandingsResult, WANTED_DAY};
+use super::widget::{self, Content, Detail, Look};
+use super::worker::{self, Buttons, Day, Job, Scores, StandingsResult, WANTED_DAY};
 use super::taskbar;
 use nbacore::days;
 use nbacore::game::{Game, State};
+use nbacore::room;
 use nbacore::rotator::Rotator;
 use nbacore::settings::{Settings, Side};
 use nbacore::standings::Standings;
@@ -32,15 +33,23 @@ pub const WM_APP_LOGO: u32 = WM_APP + 2;
 pub const WM_APP_TRAY: u32 = WM_APP + 3;
 pub const WM_APP_DAY: u32 = WM_APP + 4;
 pub const WM_APP_STANDINGS: u32 = WM_APP + 5;
+pub const WM_APP_BUTTONS: u32 = WM_APP + 6;
 const CLASS: &str = "NbaWidget.Taskbar";
 const PLACE_TIMER: usize = 1;
 const ROTATE_TIMER: usize = 2;
+const BUTTONS_TIMER: usize = 3;
 const ROTATE_MS: u32 = 8_000;
+/// Opening or closing an app moves the taskbar's buttons; look once their animation is over.
+const BUTTONS_MS: u32 = 600;
+/// Also look regularly, for changes that move the focus nowhere.
+const BUTTONS_AGE: Duration = Duration::from_secs(30);
 const STANDINGS_AGE: Duration = Duration::from_secs(5 * 60);
 
 enum Event {
     PlaceTimer,
     RotateTimer,
+    ButtonsTimer,
+    Buttons(Buttons),
     ForegroundChanged,
     ExplorerStarted,
     Resumed,
@@ -54,7 +63,7 @@ enum Event {
     GamesPointer(Option<(i32, i32)>),
     GamesClick(i32, i32),
     GamesScroll(f32),
-    GamesKey(VIRTUAL_KEY),
+    GamesKey { key: VIRTUAL_KEY, shift: bool, control: bool },
     GamesPaint,
     WidgetHover(bool),
 }
@@ -103,6 +112,9 @@ struct App {
     standings_requested: Option<Instant>,
     closed_by_click_away: Option<Instant>,
     hover: bool,
+    /// Edges of the taskbar's buttons, and when and for which taskbar they were asked for.
+    buttons: Buttons,
+    buttons_requested: Option<(Instant, i32)>,
 }
 
 thread_local! {
@@ -181,6 +193,8 @@ pub fn run() {
             standings_requested: None,
             closed_by_click_away: None,
             hover: false,
+            buttons: vec![],
+            buttons_requested: None,
         }));
 
         // Clicking the taskbar raises it above the widget; react at once instead of waiting for the timer.
@@ -206,7 +220,21 @@ impl App {
                 self.place();
                 self.match_taskbar();
             }
-            Event::ForegroundChanged => self.place(),
+            Event::ForegroundChanged => {
+                unsafe { SetTimer(self.window, BUTTONS_TIMER, BUTTONS_MS, None) };
+                self.place();
+            }
+            Event::ButtonsTimer => {
+                unsafe { KillTimer(self.window, BUTTONS_TIMER) };
+                self.buttons_requested = None;
+                self.place();
+            }
+            Event::Buttons(buttons) => {
+                if self.buttons != buttons {
+                    self.buttons = buttons;
+                    self.place();
+                }
+            }
             Event::RotateTimer => {
                 self.rotator.auto_advance();
                 self.place();
@@ -233,8 +261,8 @@ impl App {
                         self.refresh_other_day();
                         self.loaded = true;
                         self.error = None;
-                        let (time, second) = now();
-                        self.updated = format!("{:02}:{:02}:{second:02}", time.hour, time.minute);
+                        let (time, _) = now();
+                        self.updated = format!("{:02}:{:02}", time.hour, time.minute);
                     }
                     Err(error) => self.error = Some(error),
                 }
@@ -272,8 +300,7 @@ impl App {
             Event::GamesPointer(at) => {
                 let Some(games) = &mut self.games else { return };
                 let item = at.and_then(|(x, y)| games.item_at(x, y));
-                if item != games.selected {
-                    games.selected = item;
+                if games.point_at(item) {
                     self.draw_games();
                 }
             }
@@ -287,7 +314,7 @@ impl App {
                     self.draw_games();
                 }
             }
-            Event::GamesKey(key) => {
+            Event::GamesKey { key, shift, control } => {
                 let Some(games) = &mut self.games else { return };
                 match key {
                     VK_ESCAPE => self.close_games(),
@@ -306,15 +333,17 @@ impl App {
                             }
                         }
                     }
-                    VK_TAB => self.activate(Some(match self.page {
+                    VK_TAB if control => self.activate(Some(match self.page {
                         Page::Games => Item::StandingsTab,
                         Page::Standings { .. } => Item::Settings,
                         Page::Settings => Item::GamesTab,
                     })),
+                    VK_TAB => {
+                        games.select_next(if shift { -1 } else { 1 });
+                        self.draw_games();
+                    }
                     _ => {
-                        // The teams in the settings are in rows of six.
-                        let step = if self.page == Page::Settings { 6 } else { 1 };
-                        games.select_next(if key == VK_UP { -step } else { step });
+                        games.select_vertically(if key == VK_UP { -1.0 } else { 1.0 });
                         self.draw_games();
                     }
                 }
@@ -398,8 +427,17 @@ impl App {
             None => Content::Message("NBA…"),
         };
         let height = slot.bar.bottom - slot.bar.top;
-        let look = Look { height, scale: slot.scale, dark: self.dark, stale: self.error.is_some(), hover: self.hover, content };
-        let left = |width: i32| if self.settings.side == Side::Left { slot.bar.left } else { slot.right - width };
+        if self.buttons_requested.is_none_or(|(at, right)| at.elapsed() > BUTTONS_AGE || right != slot.right) {
+            self.buttons_requested = Some((Instant::now(), slot.right));
+            self.request(Job::Buttons);
+        }
+        let at_left = self.settings.side == Side::Left;
+        // On a full taskbar covering something is unavoidable; stay where the user wants it.
+        let room = room::find(&self.buttons, slot.bar.left, slot.right, at_left, (Detail::MINIMUM * slot.scale) as i32);
+        let detail = room.map_or(Detail::ScoreOnly, |(from, to)| Detail::for_width((to - from) as f32 / slot.scale));
+        let (room_left, room_right) = room.unwrap_or((slot.bar.left, slot.right));
+        let look = Look { height, detail, scale: slot.scale, dark: self.dark, stale: self.error.is_some(), hover: self.hover, content };
+        let left = |width: i32| if at_left { room_left } else { room_right - width };
         if self.look.as_ref() != Some(&look) {
             let canvas = widget::draw(&look, &self.fonts, &self.logos);
             self.width = canvas.width;
@@ -459,11 +497,15 @@ impl App {
     fn draw_games(&mut self) {
         let Some(games) = &mut self.games else { return };
         const LOADING: &str = "Đang tải…";
-        const FAILED: &str = "Chưa tải được, sẽ tự thử lại.";
-        const FAILED_ONCE: &str = "Chưa tải được. Kiểm tra mạng rồi mở lại.";
+        const FAILED: &str = "Chưa tải được. Kiểm tra kết nối mạng.";
         let (page, message, loading, title);
+        let failed = match self.page {
+            Page::Games => self.other_day.as_ref().map_or(!self.loaded && self.error.is_some(), |other| other.error),
+            Page::Standings { .. } => self.standings_error && self.standings.is_none(),
+            Page::Settings => false,
+        };
         let day = self.other_day.as_ref().map(|other| other.day).or(self.today);
-        let label = day.map(days::label).unwrap_or_default();
+        let label = day.map(|day| format!("{} (Mỹ)", days::label(day))).unwrap_or_default();
         if self.page == Page::Settings {
             page = games::Page::Settings {
                 favorites: &self.settings.favorite_teams,
@@ -477,13 +519,13 @@ impl App {
             let rows = self.standings.as_ref().map_or(&[][..], |s| if west { &s.west } else { &s.east });
             page = games::Page::Standings { rows, west };
             loading = false;
-            message = if self.standings_error { FAILED_ONCE } else { LOADING };
+            message = if self.standings_error { FAILED } else { LOADING };
             let name = if west { "Tây" } else { "Đông" };
             title = format!("Bảng xếp hạng NBA, miền {name}, {} đội", rows.len());
         } else if let Some(other) = &self.other_day {
             page = games::Page::Games { games: &other.games, pinnable: false };
             loading = other.loading;
-            message = if other.error { FAILED_ONCE } else if loading { LOADING } else { "Không có trận nào." };
+            message = if other.error { FAILED } else if loading { LOADING } else { "Không có trận nào." };
             title = if loading { format!("Các trận NBA {label}, đang tải") } else { format!("Các trận NBA {label}, {} trận", other.games.len()) };
         } else {
             let games = self.rotator.games();
@@ -502,7 +544,9 @@ impl App {
             can_go_back: can_go(-1),
             can_go_forward: can_go(1),
             away_from_today: self.page == Page::Games && self.other_day.is_some(),
-            status: if self.error.is_some() { "Mất kết nối" } else { &status },
+            status: &status,
+            offline: self.error.is_some(),
+            failed,
             loading,
             rotator: &self.rotator,
             dark: system_is_dark(),
@@ -522,13 +566,21 @@ impl App {
                 self.other_day = None;
                 self.show_from_top();
             }
+            Some(Item::Retry) => {
+                self.request(Job::Refresh);
+                if let Some(other) = self.other_day.as_mut().filter(|other| other.error) {
+                    (other.loading, other.error) = (true, false);
+                    let day = other.day;
+                    self.request(Job::Day(day));
+                }
+                if matches!(self.page, Page::Standings { .. }) {
+                    self.request_standings();
+                }
+                self.draw_games();
+            }
             Some(Item::GamesTab) => self.open_page(Page::Games),
             Some(Item::StandingsTab) => {
-                if self.standings_requested.is_none_or(|at| at.elapsed() > STANDINGS_AGE) {
-                    self.standings_requested = Some(Instant::now());
-                    self.standings_error = false;
-                    self.request(Job::Standings);
-                }
+                self.request_standings();
                 if !matches!(self.page, Page::Standings { .. }) {
                     // Starts with the favorite team's conference.
                     let west = self.settings.favorite_teams.first().is_some_and(|team| teams::is_west(team));
@@ -559,6 +611,14 @@ impl App {
                 self.draw_games();
             }
             None => {}
+        }
+    }
+
+    fn request_standings(&mut self) {
+        if self.standings_requested.is_none_or(|at| at.elapsed() > STANDINGS_AGE) {
+            self.standings_requested = Some(Instant::now());
+            self.standings_error = false;
+            self.request(Job::Standings);
         }
     }
 
@@ -634,12 +694,17 @@ fn track_leaving(window: HWND) {
 
 unsafe extern "system" fn widget_procedure(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     match message {
-        WM_TIMER => dispatch(if wparam == PLACE_TIMER { Event::PlaceTimer } else { Event::RotateTimer }),
+        WM_TIMER => dispatch(match wparam {
+            PLACE_TIMER => Event::PlaceTimer,
+            BUTTONS_TIMER => Event::ButtonsTimer,
+            _ => Event::RotateTimer,
+        }),
         // SAFETY: only the worker sends these, each with a box it has given up.
         WM_APP_SCORES => dispatch(Event::Scores(*unsafe { Box::from_raw(lparam as *mut Scores) })),
         WM_APP_LOGO => dispatch(Event::Logo(*unsafe { Box::from_raw(lparam as *mut String) })),
         WM_APP_DAY => dispatch(Event::Day(*unsafe { Box::from_raw(lparam as *mut Day) })),
         WM_APP_STANDINGS => dispatch(Event::Standings(*unsafe { Box::from_raw(lparam as *mut StandingsResult) })),
+        WM_APP_BUTTONS => dispatch(Event::Buttons(*unsafe { Box::from_raw(lparam as *mut Buttons) })),
         WM_APP_TRAY => match lparam as u32 {
             WM_LBUTTONUP => dispatch(Event::Command(Command::Games)),
             WM_RBUTTONUP => open_menu(window),
@@ -683,7 +748,8 @@ unsafe extern "system" fn games_procedure(window: HWND, message: u32, wparam: WP
         }
         WM_MOUSEWHEEL => dispatch(Event::GamesScroll((wparam >> 16) as i16 as f32 / -120.0 * 56.0)),
         WM_KEYDOWN if matches!(wparam as u16, VK_ESCAPE | VK_RETURN | VK_SPACE | VK_UP | VK_DOWN | VK_LEFT | VK_RIGHT | VK_TAB) => {
-            dispatch(Event::GamesKey(wparam as u16));
+            let down = |key: VIRTUAL_KEY| unsafe { GetKeyState(key as i32) } < 0;
+            dispatch(Event::GamesKey { key: wparam as u16, shift: down(VK_SHIFT), control: down(VK_CONTROL) });
         }
         _ => return unsafe { DefWindowProcW(window, message, wparam, lparam) },
     }

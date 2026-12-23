@@ -157,14 +157,20 @@ fn parse_game(json: &str) -> Option<Game> {
 }
 
 fn status_text(status: &Status) -> String {
-    // Halftime, end of quarter, final, postponed: ESPN's own short text is already right.
-    if status.kind.name != "STATUS_IN_PROGRESS" {
-        return status.kind.short_detail.to_string();
-    }
-    match status.period {
-        ..=4 => format!("Q{} {}", status.period, status.clock),
-        5 => format!("OT {}", status.clock),
-        period => format!("{}OT {}", period - 4, status.clock),
+    let period = match status.period {
+        ..=4 => format!("Q{}", status.period),
+        5 => "OT".into(),
+        period => format!("{}OT", period - 4),
+    };
+    match &*status.kind.name {
+        "STATUS_IN_PROGRESS" => format!("{period} {}", status.clock),
+        "STATUS_END_PERIOD" => format!("Hết {period}"),
+        "STATUS_HALFTIME" => "Giữa trận".into(),
+        "STATUS_FINAL" if status.period > 4 => format!("Kết thúc ({period})"),
+        "STATUS_FINAL" => "Kết thúc".into(),
+        "STATUS_POSTPONED" => "Hoãn".into(),
+        "STATUS_CANCELED" => "Hủy".into(),
+        _ => status.kind.short_detail.to_string(), // rare ones, in ESPN's words
     }
 }
 
@@ -211,7 +217,7 @@ mod tests {
         assert_eq!(game.state, State::Finished);
         assert_eq!((game.away.abbreviation.as_str(), game.away.score), ("PHI", Some(96)));
         assert_eq!((game.home.abbreviation.as_str(), game.home.score), ("CHA", Some(107)));
-        assert_eq!(game.status, "Final");
+        assert_eq!(game.status, "Kết thúc");
     }
 
     #[test]
@@ -232,7 +238,7 @@ mod tests {
         assert_eq!(game.display_status(local, LocalTime { hour: 5, ..local }), "07:00");
         assert_eq!(game.display_status(local, LocalTime { day: 22, ..local }), "23/12 07:00");
         let unknown = edited(3, |g| g["competitions"][0]["timeValid"] = json!(false));
-        assert_eq!(unknown.display_status(local, local), "TBD");
+        assert_eq!(unknown.display_status(local, local), "Chưa có giờ");
     }
 
     #[test]
@@ -258,7 +264,18 @@ mod tests {
             g["status"]["type"]["name"] = json!("STATUS_HALFTIME");
             g["status"]["type"]["shortDetail"] = json!("Halftime");
         });
-        assert_eq!(game.status, "Halftime");
+        assert_eq!(game.status, "Giữa trận");
+        for (name, period, expected) in [
+            ("STATUS_END_PERIOD", 1, "Hết Q1"),
+            ("STATUS_FINAL", 6, "Kết thúc (2OT)"),
+            ("STATUS_POSTPONED", 0, "Hoãn"),
+        ] {
+            let game = edited(1, |g| {
+                g["status"]["type"]["name"] = json!(name);
+                g["status"]["period"] = json!(period);
+            });
+            assert_eq!(game.status, expected);
+        }
     }
 
     #[test]

@@ -68,7 +68,7 @@ impl Game {
         if self.state != State::Scheduled {
             self.status.clone()
         } else if !self.start_known {
-            "TBD".into()
+            "Chưa có giờ".into()
         } else if (local.year, local.month, local.day) == (now.year, now.month, now.day) {
             format!("{:02}:{:02}", local.hour, local.minute)
         } else {

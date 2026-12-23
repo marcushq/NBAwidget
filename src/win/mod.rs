@@ -1,4 +1,5 @@
 pub mod app;
+mod buttons;
 mod games;
 mod gfx;
 mod http;
