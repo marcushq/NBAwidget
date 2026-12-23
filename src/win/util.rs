@@ -4,7 +4,7 @@ use windows_sys::Win32::Foundation::*;
 use windows_sys::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress, LoadLibraryExW, LOAD_LIBRARY_SEARCH_SYSTEM32};
 use windows_sys::Win32::System::Registry::*;
 use windows_sys::Win32::System::SystemInformation::GetLocalTime;
-use windows_sys::Win32::System::Time::{FileTimeToSystemTime, SystemTimeToTzSpecificLocalTime};
+use windows_sys::Win32::System::Time::{GetDynamicTimeZoneInformation, FileTimeToSystemTime, SystemTimeToTzSpecificLocalTime, DYNAMIC_TIME_ZONE_INFORMATION};
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
 pub fn wide(text: &str) -> Vec<u16> {
@@ -72,6 +72,15 @@ pub fn unix_now() -> i64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64)
 }
 
+/// What to call the time zone that all times are shown in.
+pub fn time_zone_name() -> &'static str {
+    let mut zone = unsafe { std::mem::zeroed::<DYNAMIC_TIME_ZONE_INFORMATION>() };
+    unsafe { GetDynamicTimeZoneInformation(&mut zone) };
+    let key = String::from_utf16_lossy(&zone.TimeZoneKeyName);
+    // Windows' name for Bangkok, Hanoi and Jakarta.
+    if key.starts_with("SE Asia Standard Time") { "Giờ Việt Nam" } else { "Giờ địa phương" }
+}
+
 /// Windows' light or dark setting for the taskbar and its popups.
 pub fn system_is_dark() -> bool {
     let (mut value, mut size) = (0u32, 4u32);
@@ -87,21 +96,6 @@ pub fn system_is_dark() -> bool {
         )
     };
     status != ERROR_SUCCESS || value == 0
-}
-
-/// The user's accent color in the shade Windows 11 uses for controls.
-pub fn accent(dark: bool) -> u32 {
-    // Eight colors of four bytes, from light to dark: three lighter shades, the accent itself, three darker ones.
-    let (mut palette, mut size) = ([0u8; 32], 32u32);
-    let status = unsafe {
-        RegGetValueW(HKEY_CURRENT_USER, wide(r"Software\Microsoft\Windows\CurrentVersion\Explorer\Accent").as_ptr(),
-            wide("AccentPalette").as_ptr(), RRF_RT_REG_BINARY, null_mut(), palette.as_mut_ptr().cast(), &mut size)
-    };
-    if status != ERROR_SUCCESS || size != 32 {
-        return if dark { 0xFF60_CDFF } else { 0xFF00_5FB8 };
-    }
-    let shade = if dark { 1 } else { 4 } * 4;
-    u32::from_be_bytes([0xFF, palette[shade], palette[shade + 1], palette[shade + 2]])
 }
 
 /// Off when the user has turned off "Animation effects" in Windows.

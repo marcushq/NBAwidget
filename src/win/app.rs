@@ -1,17 +1,18 @@
-use super::games::{self, GamesWindow, Item};
+use super::games::{self, GamesWindow, Item, Loaded, Tab};
 use super::gfx::{self, Fonts};
 use super::logos::Logos;
 use super::tray::{self, Command, Tray};
 use super::util::*;
 use super::widget::{self, Content, Detail, Look};
-use super::worker::{self, Buttons, Day, Job, Scores, StandingsResult, WANTED_DAY};
+use super::worker::{self, Buttons, Day, DetailsResult, Job, Next, Scores, StandingsResult, WANTED_DAY};
 use super::taskbar;
 use nbacore::days;
+use nbacore::details::Details;
 use nbacore::flash::Flashes;
-use nbacore::game::{Game, State};
+use nbacore::game::{Game, LocalTime, State};
 use nbacore::room;
-use nbacore::rotator::Rotator;
 use nbacore::settings::{Settings, Side};
+use nbacore::slate::Slate;
 use nbacore::standings::Standings;
 use nbacore::teams;
 use std::cell::{Cell, RefCell};
@@ -34,22 +35,28 @@ pub const WM_APP_TRAY: u32 = WM_APP + 3;
 pub const WM_APP_DAY: u32 = WM_APP + 4;
 pub const WM_APP_STANDINGS: u32 = WM_APP + 5;
 pub const WM_APP_BUTTONS: u32 = WM_APP + 6;
+pub const WM_APP_DETAILS: u32 = WM_APP + 7;
+pub const WM_APP_NEXT: u32 = WM_APP + 8;
 const CLASS: &str = "NbaWidget.Taskbar";
 const PLACE_TIMER: usize = 1;
-const ROTATE_TIMER: usize = 2;
+const GAMES_TIMER: usize = 2;
 const BUTTONS_TIMER: usize = 3;
 const FLASH_TIMER: usize = 4;
 const FLASH_MS: u32 = 50;
-const ROTATE_MS: u32 = 8_000;
+/// Between the steps of an animation in the games window.
+const GAMES_MS: u32 = 15;
 /// Opening or closing an app moves the taskbar's buttons; look once their animation is over.
 const BUTTONS_MS: u32 = 600;
 /// Also look regularly, for changes that move the focus nowhere.
 const BUTTONS_AGE: Duration = Duration::from_secs(30);
 const STANDINGS_AGE: Duration = Duration::from_secs(5 * 60);
+/// The box score of a live game is a large download.
+const DETAILS_AGE: Duration = Duration::from_secs(30);
+const NEXT_AGE: Duration = Duration::from_secs(30 * 60);
 
 enum Event {
     PlaceTimer,
-    RotateTimer,
+    GamesTimer,
     ButtonsTimer,
     FlashTimer,
     Buttons(Buttons),
@@ -59,6 +66,8 @@ enum Event {
     Scores(Scores),
     Day(Day),
     Standings(StandingsResult),
+    Details(DetailsResult),
+    Next(Next),
     Logo(String),
     Step(isize),
     Command(Command),
@@ -80,7 +89,6 @@ enum Page {
 /// A day other than the current one, being looked at in the games window.
 struct OtherDay {
     day: u32,
-    /// Those of the day before while loading.
     games: Vec<Game>,
     loading: bool,
     error: bool,
@@ -90,7 +98,7 @@ struct App {
     window: HWND,
     settings: Settings,
     settings_path: PathBuf,
-    rotator: Rotator,
+    slate: Slate,
     jobs: Sender<Job>,
     logos: Logos,
     fonts: Fonts,
@@ -111,9 +119,17 @@ struct App {
     page: Page,
     /// The id of the game whose details are shown.
     opened: Option<String>,
+    tab: Tab,
+    /// Of the game with this id, and when they were asked for.
+    details: Loaded<Details>,
+    details_of: Option<(String, Instant)>,
+    /// The next game of the first followed team, for days on which it does not play.
+    next: Option<Game>,
+    next_requested: Option<(String, Instant)>,
     flashes: Flashes,
     standings: Option<Standings>,
     standings_error: bool,
+    standings_updated: String,
     standings_requested: Option<Instant>,
     closed_by_click_away: Option<Instant>,
     hover: bool,
@@ -168,15 +184,15 @@ pub fn run() {
         let settings_path = folder("APPDATA").join("settings.json");
         let settings = Settings::load(&settings_path);
         WIDGET_VISIBLE.set(settings.widget_visible);
-        let mut rotator = Rotator::default();
-        rotator.set_favorites(&settings.favorite_teams);
+        let mut slate = Slate::default();
+        slate.follow(&settings.favorite_teams);
         autostart::refresh_path();
         let jobs = worker::start(window);
         APP.set(Some(App {
             window,
             settings,
             settings_path,
-            rotator,
+            slate,
             logos: Logos::new(folder("LOCALAPPDATA").join("logos"), jobs.clone()),
             jobs,
             fonts: Fonts::new(taskbar::scale()),
@@ -194,9 +210,15 @@ pub fn run() {
             other_day: None,
             page: Page::Games,
             opened: None,
+            tab: Tab::Summary,
+            details: Loaded::Loading,
+            details_of: None,
+            next: None,
+            next_requested: None,
             flashes: Flashes::default(),
             standings: None,
             standings_error: false,
+            standings_updated: String::new(),
             standings_requested: None,
             closed_by_click_away: None,
             hover: false,
@@ -208,7 +230,6 @@ pub fn run() {
         SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, null_mut(), Some(foreground_changed), 0, 0,
             WINEVENT_OUTOFCONTEXT);
         SetTimer(window, PLACE_TIMER, 1_000, None);
-        SetTimer(window, ROTATE_TIMER, ROTATE_MS, None);
         dispatch(Event::PlaceTimer);
 
         let mut message = std::mem::zeroed();
@@ -248,14 +269,15 @@ impl App {
                     self.place();
                 }
             }
-            Event::RotateTimer => {
-                self.rotator.auto_advance();
-                self.place();
+            Event::GamesTimer => {
+                self.draw_games();
+                if !self.games.as_ref().is_some_and(GamesWindow::animating) {
+                    unsafe { KillTimer(self.window, GAMES_TIMER) };
+                }
             }
             Event::Step(step) => {
-                self.rotator.step(step);
-                unsafe { SetTimer(self.window, ROTATE_TIMER, ROTATE_MS, None) }; // start the 8 seconds again
-                self.place();
+                self.slate.step(step);
+                self.render();
             }
             Event::ExplorerStarted => {
                 self.tray.add();
@@ -265,11 +287,11 @@ impl App {
             Event::Scores(scores) => {
                 match scores {
                     Ok(board) => {
-                        self.flashes.update(self.rotator.games(), &board.games, Instant::now());
+                        self.flashes.update(self.slate.games(), &board.games, Instant::now());
                         if self.flashes.active(Instant::now()) {
                             unsafe { SetTimer(self.window, FLASH_TIMER, FLASH_MS, None) };
                         }
-                        self.rotator.update(board.games);
+                        self.slate.update(board.games);
                         self.today = board.day;
                         self.calendar = board.calendar;
                         if self.other_day.as_ref().is_some_and(|other| Some(other.day) == self.today) {
@@ -280,6 +302,8 @@ impl App {
                         self.error = None;
                         let (time, _) = now();
                         self.updated = format!("{:02}:{:02}", time.hour, time.minute);
+                        self.request_next();
+                        self.request_details();
                     }
                     Err(error) => self.error = Some(error),
                 }
@@ -291,17 +315,44 @@ impl App {
                     other.loading = false;
                     other.error = scores.is_err();
                     other.games = scores.map(|board| board.games).unwrap_or_default();
-                    other.games.sort_by_key(|game| game.start);
+                    self.slate.sort_games(&mut other.games);
+                    self.request_details();
                     self.draw_games();
                 }
             }
             Event::Standings(result) => {
                 self.standings_error = result.is_err();
                 match result {
-                    Ok(standings) => self.standings = Some(standings),
+                    Ok(standings) => {
+                        self.standings = Some(standings);
+                        let (time, _) = now();
+                        self.standings_updated = format!("{:02}:{:02}", time.hour, time.minute);
+                        self.fill_records();
+                    }
                     Err(_) => self.standings_requested = None, // ask again next time
                 }
                 self.draw_games();
+            }
+            Event::Details((id, result)) => {
+                if self.details_of.as_ref().is_some_and(|(of, _)| *of == id) {
+                    match result {
+                        Ok(details) => {
+                            self.animate_games();
+                            self.details = Loaded::Ready(details);
+                        }
+                        Err(_) if matches!(self.details, Loaded::Ready(_)) => {} // old ones are better than none
+                        Err(_) => self.details = Loaded::Failed,
+                    }
+                    self.draw_games();
+                }
+            }
+            Event::Next((team, game)) => {
+                if self.settings.favorite_teams.first() == Some(&team) {
+                    self.next = game;
+                    self.request_standings(); // which know the teams' records
+                    self.fill_records();
+                    self.draw_games();
+                }
             }
             Event::Logo(url) => {
                 self.logos.downloaded(&url);
@@ -346,6 +397,10 @@ impl App {
                     VK_LEFT | VK_RIGHT => {
                         let right = key == VK_RIGHT;
                         match self.page {
+                            Page::Games if matches!(games.selected, Some(Item::Tab(_))) => {
+                                games.select_next(if right { 1 } else { -1 });
+                                self.draw_games();
+                            }
                             Page::Games => self.activate(Some(if right { Item::Next } else { Item::Previous })),
                             Page::Standings { .. } => self.activate(Some(if right { Item::West } else { Item::East })),
                             Page::Settings => {
@@ -408,7 +463,8 @@ impl App {
             return;
         }
         self.settings = settings;
-        self.rotator.set_favorites(&self.settings.favorite_teams);
+        self.slate.follow(&self.settings.favorite_teams);
+        self.request_next();
         self.render();
         if let Err(error) = self.settings.save(&self.settings_path) {
             message_box(null_mut(), &format!("Không lưu được cài đặt: {error}"));
@@ -436,7 +492,7 @@ impl App {
         };
         self.set_scale(slot.scale);
 
-        let content = match self.rotator.current() {
+        let content = match self.slate.current() {
             Some(game) => Content::of(game, self.dark, slot.scale, &mut self.logos),
             None if self.loaded => Content::Message("NBA: không có trận"),
             None if self.error.is_some() => Content::Message("NBA: mất kết nối"),
@@ -452,7 +508,7 @@ impl App {
         let room = room::find(&self.buttons, slot.bar.left, slot.right, at_left, (Detail::MINIMUM * slot.scale) as i32);
         let detail = room.map_or(Detail::ScoreOnly, |(from, to)| Detail::for_width((to - from) as f32 / slot.scale));
         let (room_left, room_right) = room.unwrap_or((slot.bar.left, slot.right));
-        let flash = self.rotator.current().map_or([0, 0], |game| flash_levels(&self.flashes, game));
+        let flash = self.slate.current().map_or([0, 0], |game| flash_levels(&self.flashes, game));
         let look = Look { flash, height, detail, scale: slot.scale, dark: self.dark, stale: self.error.is_some(), hover: self.hover, content };
         let left = |width: i32| if at_left { room_left } else { room_right - width };
         if self.look.as_ref() != Some(&look) {
@@ -495,7 +551,7 @@ impl App {
     fn open_games(&mut self) {
         let scale = taskbar::scale();
         self.set_scale(scale);
-        self.games = Some(GamesWindow::open(self.right_edge.unwrap_or(i32::MAX), scale, system_is_dark()));
+        self.games = Some(GamesWindow::open(self.right_edge.unwrap_or(i32::MAX), scale));
         self.draw_games();
         if let Some(games) = &self.games {
             games.show();
@@ -510,15 +566,14 @@ impl App {
         self.other_day = None;
         self.page = Page::Games;
         self.opened = None;
-        self.logos.clear_large();
+        self.forget_details();
     }
 
     fn draw_games(&mut self) {
         let Some(games) = &mut self.games else { return };
         const LOADING: &str = "Đang tải…";
         const FAILED: &str = "Chưa tải được. Kiểm tra kết nối mạng.";
-        let (page, message, loading, title);
-        let opened = self.opened.as_deref();
+        let (page, message, title);
         let flash: &dyn Fn(&Game) -> [u8; 2] = &|game| flash_levels(&self.flashes, game);
         let failed = match self.page {
             Page::Games => self.other_day.as_ref().map_or(!self.loaded && self.error.is_some(), |other| other.error),
@@ -526,36 +581,56 @@ impl App {
             Page::Settings => false,
         };
         let day = self.other_day.as_ref().map(|other| other.day).or(self.today);
-        let label = day.map(|day| format!("{} (Mỹ)", days::label(day))).unwrap_or_default();
+        // The user's date when most of that day's games start, not the American one.
+        let date = day.map_or(now().0, |day| to_local(days::evening(day)));
+        let label = if day.is_some() { days::label(date.year, date.month, date.day) } else { String::new() };
         if self.page == Page::Settings {
             page = games::Page::Settings {
-                favorites: &self.settings.favorite_teams,
+                followed: &self.settings.favorite_teams,
                 on_left: self.settings.side == Side::Left,
                 autostart: autostart::is_enabled(),
             };
-            loading = false;
             message = "";
             title = "Cài đặt NBA Widget".to_string();
         } else if let Page::Standings { west } = self.page {
             let rows = self.standings.as_ref().map_or(&[][..], |s| if west { &s.west } else { &s.east });
             page = games::Page::Standings { rows, west };
-            loading = false;
             message = if self.standings_error { FAILED } else { LOADING };
             let name = if west { "Tây" } else { "Đông" };
             title = format!("Bảng xếp hạng NBA, miền {name}, {} đội", rows.len());
-        } else if let Some(other) = &self.other_day {
-            page = games::Page::Games { games: &other.games, featured: None, opened, flash };
-            loading = other.loading;
-            message = if other.error { FAILED } else if loading { LOADING } else { "Không có trận nào." };
-            title = if other.error { format!("Các trận NBA {label}, chưa tải được") } else if loading { format!("Các trận NBA {label}, đang tải") } else { format!("Các trận NBA {label}, {} trận", other.games.len()) };
         } else {
-            let games = self.rotator.games();
-            page = games::Page::Games { games, featured: self.rotator.featured(), opened, flash };
-            loading = false;
-            message = if self.loaded { "Hôm nay không có trận nào." } else if self.error.is_some() { FAILED } else { LOADING };
-            title = format!("Các trận NBA {label}, {} trận", games.len());
+            let (list, state) = match &self.other_day {
+                Some(other) if other.error => (&other.games[..], "chưa tải được".to_string()),
+                Some(other) if other.loading => (&other.games[..], "đang tải".to_string()),
+                Some(other) => (&other.games[..], format!("{} trận", other.games.len())),
+                None => (self.slate.games(), format!("{} trận", self.slate.games().len())),
+            };
+            let current = self.other_day.is_none();
+            let followed = if current { self.slate.followed_game() } else { None };
+            page = games::Page::Games {
+                games: list,
+                followed,
+                next: self.next.as_ref().filter(|_| current && self.loaded && followed.is_none()),
+                opened: self.opened.as_deref(),
+                tab: self.tab,
+                details: &self.details,
+                can_pin: current,
+                flash,
+                date,
+            };
+            let loading = self.other_day.as_ref().map_or(!self.loaded, |other| other.loading);
+            message = if failed { FAILED } else if loading { LOADING } else { "Không có trận nào trong ngày này." };
+            title = format!("Các trận NBA {label}, {state}");
         }
-        let status = if self.updated.is_empty() { String::new() } else { format!("Cập nhật {}", self.updated) };
+        let status = match self.page {
+            Page::Standings { .. } if self.standings_updated.is_empty() => String::new(),
+            Page::Standings { .. } => {
+                let LocalTime { year, month, .. } = now().0;
+                format!("Mùa {} · Cập nhật {}", days::season(year, month), self.standings_updated)
+            }
+            _ if self.updated.is_empty() => time_zone_name().to_string(),
+            _ => format!("Cập nhật {} · {}", self.updated, time_zone_name()),
+        };
         let can_go = |step| day.is_some_and(|day| days::neighbor(&self.calendar, day, step).is_some());
         let content = games::Content {
             page,
@@ -568,9 +643,7 @@ impl App {
             status: &status,
             offline: self.error.is_some(),
             failed,
-            loading,
-            rotator: &self.rotator,
-            dark: system_is_dark(),
+            slate: &self.slate,
         };
         games.draw(&content, &self.fonts, &mut self.logos);
     }
@@ -578,17 +651,23 @@ impl App {
     fn activate(&mut self, item: Option<Item>) {
         match item {
             Some(Item::Game(index)) => {
-                let games = self.other_day.as_ref().map_or(self.rotator.games(), |other| &other.games);
-                let id = games.get(index).map(|game| game.id.clone());
+                let id = self.listed_games().get(index).map(|game| game.id.clone());
+                self.animate_games();
                 self.opened = if self.opened == id { None } else { id };
+                self.tab = Tab::Summary;
+                self.reveal();
+            }
+            Some(Item::Tab(tab)) => {
+                self.animate_games();
+                self.tab = tab;
+                self.request_details();
                 self.reveal();
             }
             Some(Item::Pin(index)) if self.other_day.is_none() => {
-                self.rotator.toggle_pin(index);
-                self.place();
-                self.reveal();
+                self.slate.toggle_pin(index);
+                self.render();
             }
-            Some(Item::Pin(_)) => {}
+            Some(Item::Pin(_) | Item::NextGame | Item::Column(_)) => {}
             Some(Item::Previous) => self.browse(-1),
             Some(Item::Next) => self.browse(1),
             Some(Item::Today) => {
@@ -651,6 +730,74 @@ impl App {
         }
     }
 
+    fn listed_games(&self) -> &[Game] {
+        self.other_day.as_ref().map_or(self.slate.games(), |other| &other.games)
+    }
+
+    /// Asks for the box score and plays if they are on screen and missing, or old while the game is on.
+    fn request_details(&mut self) {
+        if self.tab == Tab::Summary {
+            return;
+        }
+        let Some(game) = self.listed_games().iter().find(|game| Some(&game.id) == self.opened.as_ref()) else { return };
+        let same = self.details_of.as_ref().filter(|(id, _)| *id == game.id).map(|(_, at)| at.elapsed());
+        let wanted = match (same, &self.details) {
+            (None, _) | (_, Loaded::Failed) => true,
+            (Some(age), Loaded::Ready(_)) => game.state == State::Live && age >= DETAILS_AGE,
+            (Some(_), Loaded::Loading) => false,
+        };
+        if !wanted {
+            return;
+        }
+        let (id, away, home) = (game.id.clone(), game.away.abbreviation.clone(), game.home.abbreviation.clone());
+        if same.is_none() || matches!(self.details, Loaded::Failed) {
+            self.details = Loaded::Loading;
+        }
+        self.details_of = Some((id.clone(), Instant::now()));
+        self.request(Job::Details { id, away, home });
+    }
+
+    fn forget_details(&mut self) {
+        self.tab = Tab::Summary;
+        self.details = Loaded::Loading;
+        self.details_of = None;
+    }
+
+    /// Asks for the followed team's next game if today's list has none.
+    fn request_next(&mut self) {
+        let Some(team) = self.settings.favorite_teams.first().cloned() else {
+            (self.next, self.next_requested) = (None, None);
+            return;
+        };
+        let changed = self.next_requested.as_ref().is_none_or(|(of, _)| *of != team);
+        if changed || self.next.as_ref().is_some_and(|game| game.start <= unix_now()) {
+            self.next = None;
+        }
+        let recent = !changed && self.next_requested.as_ref().is_some_and(|(_, at)| at.elapsed() < NEXT_AGE);
+        if self.loaded && self.slate.followed_game().is_none() && !recent {
+            self.next_requested = Some((team.clone(), Instant::now()));
+            self.request(Job::Next(team));
+        }
+    }
+
+    /// The feed with the next game has no records, but the standings do.
+    fn fill_records(&mut self) {
+        let (Some(game), Some(standings)) = (&mut self.next, &self.standings) else { return };
+        for team in [&mut game.away, &mut game.home] {
+            let row = standings.east.iter().chain(&standings.west).find(|row| row.team.abbreviation == team.abbreviation);
+            if let Some(row) = row {
+                team.record = row.record.clone();
+            }
+        }
+    }
+
+    /// Call before a change that makes cards grow or shrink.
+    fn animate_games(&mut self) {
+        if self.games.as_mut().is_some_and(GamesWindow::animate) {
+            unsafe { SetTimer(self.window, GAMES_TIMER, GAMES_MS, None) };
+        }
+    }
+
     fn open_page(&mut self, page: Page) {
         self.page = page;
         self.show_from_top();
@@ -677,11 +824,7 @@ impl App {
         if Some(day) == self.today {
             self.other_day = None;
         } else {
-            let games = match self.other_day.take() {
-                Some(other) => other.games,
-                None => self.rotator.games().to_vec(),
-            };
-            self.other_day = Some(OtherDay { day, games, loading: true, error: false });
+            self.other_day = Some(OtherDay { day, games: vec![], loading: true, error: false });
             WANTED_DAY.store(day, Relaxed);
             self.request(Job::Day(day));
         }
@@ -700,7 +843,7 @@ impl App {
     }
 
     fn update_tray(&mut self) {
-        let live = self.rotator.games().iter().filter(|g| g.state == State::Live).count();
+        let live = self.slate.games().iter().filter(|g| g.state == State::Live).count();
         let mut tip = format!("NBA Widget: {live} trận đang đấu\nCập nhật {}", self.updated);
         if let Some(error) = &self.error {
             tip += &format!("\nLỗi: {error}");
@@ -740,13 +883,15 @@ unsafe extern "system" fn widget_procedure(window: HWND, message: u32, wparam: W
             PLACE_TIMER => Event::PlaceTimer,
             BUTTONS_TIMER => Event::ButtonsTimer,
             FLASH_TIMER => Event::FlashTimer,
-            _ => Event::RotateTimer,
+            _ => Event::GamesTimer,
         }),
         // SAFETY: only the worker sends these, each with a box it has given up.
         WM_APP_SCORES => dispatch(Event::Scores(*unsafe { Box::from_raw(lparam as *mut Scores) })),
         WM_APP_LOGO => dispatch(Event::Logo(*unsafe { Box::from_raw(lparam as *mut String) })),
         WM_APP_DAY => dispatch(Event::Day(*unsafe { Box::from_raw(lparam as *mut Day) })),
         WM_APP_STANDINGS => dispatch(Event::Standings(*unsafe { Box::from_raw(lparam as *mut StandingsResult) })),
+        WM_APP_DETAILS => dispatch(Event::Details(*unsafe { Box::from_raw(lparam as *mut DetailsResult) })),
+        WM_APP_NEXT => dispatch(Event::Next(*unsafe { Box::from_raw(lparam as *mut Next) })),
         WM_APP_BUTTONS => dispatch(Event::Buttons(*unsafe { Box::from_raw(lparam as *mut Buttons) })),
         WM_APP_TRAY => match lparam as u32 {
             WM_LBUTTONUP => dispatch(Event::Command(Command::Games)),

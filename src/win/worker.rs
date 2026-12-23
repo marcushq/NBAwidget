@@ -1,11 +1,13 @@
 //! The one background thread. It does everything slow, so the taskbar never waits: network requests
 //! and asking Explorer about its buttons.
 
-use super::app::{WM_APP_BUTTONS, WM_APP_DAY, WM_APP_LOGO, WM_APP_SCORES, WM_APP_STANDINGS};
+use super::app::{WM_APP_BUTTONS, WM_APP_DAY, WM_APP_DETAILS, WM_APP_LOGO, WM_APP_NEXT, WM_APP_SCORES, WM_APP_STANDINGS};
 use super::buttons;
 use super::http::Client;
 use super::util::unix_now;
+use nbacore::details::{self, Details};
 use nbacore::espn::{self, Scoreboard};
+use nbacore::game::Game;
 use nbacore::schedule;
 use nbacore::standings::{self, Standings};
 use std::path::PathBuf;
@@ -19,6 +21,10 @@ pub enum Job {
     Refresh,
     Day(u32),
     Standings,
+    /// The next game of the team with this abbreviation.
+    Next(String),
+    /// The box score and plays of a game.
+    Details { id: String, away: String, home: String },
     /// Look where the taskbar's buttons are.
     Buttons,
     Logo { url: String, file: PathBuf },
@@ -27,6 +33,10 @@ pub enum Job {
 pub type Scores = Result<Scoreboard, String>;
 pub type Day = (u32, Scores);
 pub type Buttons = Vec<(i32, i32)>;
+/// With the id of the game.
+pub type DetailsResult = (String, Result<Details, String>);
+/// With the team it was asked for.
+pub type Next = (String, Option<Game>);
 pub type StandingsResult = Result<Standings, String>;
 
 /// The day on screen. Requests for days that were only clicked past are skipped.
@@ -101,6 +111,15 @@ fn run(window: HWND, jobs: Receiver<Job>) {
             Job::Standings => {
                 let result = get(standings::URL).and_then(|body| standings::parse(&body).ok_or_else(changed));
                 post::<StandingsResult>(window, WM_APP_STANDINGS, result);
+            }
+            Job::Next(team) => {
+                if let Ok(body) = get(&espn::team_url(&team)) {
+                    post::<Next>(window, WM_APP_NEXT, (team, espn::parse_next(&body)));
+                }
+            }
+            Job::Details { id, away, home } => {
+                let result = get(&details::url(&id)).and_then(|body| details::parse(&body, &away, &home).ok_or_else(changed));
+                post::<DetailsResult>(window, WM_APP_DETAILS, (id, result));
             }
             Job::Logo { url, file } => {
                 // Logos are decoration: on failure the names are enough, and the window asks again later.

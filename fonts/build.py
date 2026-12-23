@@ -11,7 +11,7 @@ from fontTools.varLib import instancer
 
 RANGES = [(0x20, 0x7E), (0xA0, 0x17F), (0x1A0, 0x1B0), (0x218, 0x21B), (0x1EA0, 0x1EF9), (0x2010, 0x2026)]
 
-for name, weight in (("Text", 400), ("Strong", 600)):
+for name, weight in (("Text", 400), ("Strong", 500)):
     font = instancer.instantiateVariableFont(TTFont(sys.argv[1]), {"wght": weight, "opsz": 14})
     # GDI+ knows no font features, so make the equally wide digits the normal ones.
     features = font["GSUB"].table.FeatureList.FeatureRecord

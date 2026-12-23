@@ -141,10 +141,6 @@ struct TeamInfo<'a> {
     #[serde(borrow, rename = "shortDisplayName")]
     short_name: Option<Cow<'a, str>>,
     #[serde(borrow)]
-    color: Option<Cow<'a, str>>,
-    #[serde(borrow, rename = "alternateColor")]
-    alternate_color: Option<Cow<'a, str>>,
-    #[serde(borrow)]
     abbreviation: Option<Cow<'a, str>>,
     #[serde(borrow, rename = "displayName")]
     name: Option<Cow<'a, str>>,
@@ -157,6 +153,15 @@ pub fn parse(json: &[u8]) -> Option<Scoreboard> {
     let feed: Feed = serde_json::from_slice(json).ok()?;
     // One odd game should not hide the others.
     let games: Vec<Game> = feed.events.iter().filter_map(|event| parse_game(event.get())).collect();
+    // Never the same game twice; the later entry is the newer one.
+    let mut unique: Vec<Game> = Vec::with_capacity(games.len());
+    for game in games {
+        match unique.iter_mut().find(|other| other.id == game.id) {
+            Some(other) => *other = game,
+            None => unique.push(game),
+        }
+    }
+    let games = unique;
     if games.is_empty() && !feed.events.is_empty() {
         return None;
     }
@@ -190,8 +195,6 @@ fn parse_game(json: &str) -> Option<Game> {
             logo: team.logo.as_deref().filter(|url| url.starts_with("https://")).map(Into::into),
             short_name: team.short_name.as_deref().unwrap_or("").into(),
             record: extra::<Vec<Record>>(competitor.records).first().map(|r| r.summary.to_string()).unwrap_or_default(),
-            colors: [&team.color, &team.alternate_color].into_iter().flatten()
-                .filter_map(|color| u32::from_str_radix(color, 16).ok().filter(|rgb| *rgb <= 0xFF_FFFF)).collect(),
             periods: if has_score {
                 extra::<Vec<Period>>(competitor.linescores).iter().map(|period| period.value as u16).collect()
             } else {
@@ -212,6 +215,84 @@ fn parse_game(json: &str) -> Option<Game> {
     })
 }
 
+#[derive(Deserialize)]
+struct TeamFeed<'a> {
+    #[serde(borrow)]
+    team: TeamEvents<'a>,
+}
+
+#[derive(Deserialize)]
+struct TeamEvents<'a> {
+    #[serde(borrow, rename = "nextEvent", default)]
+    next: Vec<NextEvent<'a>>,
+}
+
+#[derive(Deserialize)]
+struct NextEvent<'a> {
+    #[serde(borrow)]
+    id: Cow<'a, str>,
+    #[serde(borrow)]
+    date: Cow<'a, str>,
+    #[serde(rename = "timeValid")]
+    time_valid: Option<bool>,
+    #[serde(borrow)]
+    competitions: Vec<NextCompetition<'a>>,
+}
+
+#[derive(Deserialize)]
+struct NextCompetition<'a> {
+    #[serde(borrow)]
+    status: NextStatus<'a>,
+    #[serde(borrow)]
+    competitors: Vec<NextCompetitor<'a>>,
+}
+
+#[derive(Deserialize)]
+struct NextStatus<'a> {
+    #[serde(borrow, rename = "type")]
+    kind: NextStatusType<'a>,
+}
+
+#[derive(Deserialize)]
+struct NextStatusType<'a> {
+    #[serde(borrow)]
+    state: Cow<'a, str>,
+}
+
+#[derive(Deserialize)]
+struct NextCompetitor<'a> {
+    #[serde(borrow, rename = "homeAway")]
+    side: Cow<'a, str>,
+    #[serde(borrow)]
+    team: TeamInfo<'a>,
+}
+
+pub fn team_url(abbreviation: &str) -> String {
+    format!("https://site.api.espn.com/apis/site/v2/sports/basketball/nba/teams/{}", abbreviation.to_ascii_lowercase())
+}
+
+/// A team's next game that has not started. This feed has no records.
+pub fn parse_next(json: &[u8]) -> Option<Game> {
+    let feed: TeamFeed = serde_json::from_slice(json).ok()?;
+    let event = feed.team.next.first()?;
+    let competition = event.competitions.first().filter(|c| c.status.kind.state == "pre")?;
+    let side = |wanted: &str| {
+        let team = &competition.competitors.iter().find(|c| c.side == wanted)?.team;
+        let abbreviation = team.abbreviation.as_deref()?;
+        Some(Team {
+            abbreviation: abbreviation.into(),
+            name: team.name.as_deref().unwrap_or("").into(),
+            short_name: team.short_name.as_deref().unwrap_or("").into(),
+            logo: Some(crate::teams::logo_url(abbreviation, false)),
+            ..Team::default()
+        })
+    };
+    Some(Game {
+        id: event.id.to_string(), start: parse_utc(&event.date)?, start_known: event.time_valid != Some(false),
+        state: State::Scheduled, status: String::new(), away: side("away")?, home: side("home")?,
+    })
+}
+
 fn extra<'a, T: Deserialize<'a> + Default>(json: Option<&'a RawValue>) -> T {
     json.and_then(|json| serde_json::from_str(json.get()).ok()).unwrap_or_default()
 }
@@ -225,17 +306,21 @@ fn leaders(categories: &[Category]) -> [Option<Leader>; 3] {
     })
 }
 
-fn status_text(status: &Status) -> String {
-    let period = match status.period {
-        ..=4 => format!("Q{}", status.period),
+pub fn period_name(period: i32) -> String {
+    match period {
+        ..=4 => format!("Q{period}"),
         5 => "OT".into(),
         period => format!("{}OT", period - 4),
-    };
+    }
+}
+
+fn status_text(status: &Status) -> String {
+    let period = period_name(status.period);
     match &*status.kind.name {
         "STATUS_IN_PROGRESS" => format!("{period} {}", status.clock),
-        "STATUS_END_PERIOD" => format!("Hết {period}"),
+        "STATUS_END_PERIOD" => format!("{period} 0:00"),
         "STATUS_HALFTIME" => "Giữa trận".into(),
-        "STATUS_FINAL" if status.period > 4 => format!("Kết thúc ({period})"),
+        "STATUS_FINAL" if status.period > 4 => format!("Kết thúc {period}"),
         "STATUS_FINAL" => "Kết thúc".into(),
         "STATUS_POSTPONED" => "Hoãn".into(),
         "STATUS_CANCELED" => "Hủy".into(),
@@ -255,11 +340,7 @@ fn parse_utc(text: &str) -> Option<i64> {
     {
         return None;
     }
-    // Days since 1970 in the Gregorian calendar, counting years from March.
-    let y = if month <= 2 { year - 1 } else { year };
-    let day_of_year = (153 * ((month + 9) % 12) + 2) / 5 + day - 1;
-    let days = y * 365 + y / 4 - y / 100 + y / 400 + day_of_year - 719_468;
-    Some(days * 86_400 + hour * 3_600 + minute * 60)
+    Some(days::unix(year, month, day) + hour * 3_600 + minute * 60)
 }
 
 #[cfg(test)]
@@ -306,6 +387,11 @@ mod tests {
         let local = LocalTime { year: 2026, month: 12, day: 23, hour: 7, minute: 0 };
         assert_eq!(game.display_status(local, LocalTime { hour: 5, ..local }), "07:00");
         assert_eq!(game.display_status(local, LocalTime { day: 22, ..local }), "23/12 07:00");
+        let midnight = LocalTime { hour: 0, ..local }; // a real tip-off time, but "00:00" looks like none
+        assert_eq!(game.display_status(midnight, midnight), "Nửa đêm");
+        assert_eq!(game.display_status(midnight, LocalTime { day: 22, ..local }), "23/12 nửa đêm");
+        assert_eq!(game.describe("07:00"), "Raptors, Wizards, sắp diễn ra, 07:00");
+        assert_eq!(games()[1].describe("Q2 8:33"), "Pacers 29, Lakers 37, đang diễn ra, Q2 8:33");
         let unknown = edited(3, |g| g["competitions"][0]["timeValid"] = json!(false));
         assert_eq!(unknown.display_status(local, local), "Chưa có giờ");
     }
@@ -335,8 +421,8 @@ mod tests {
         });
         assert_eq!(game.status, "Giữa trận");
         for (name, period, expected) in [
-            ("STATUS_END_PERIOD", 1, "Hết Q1"),
-            ("STATUS_FINAL", 6, "Kết thúc (2OT)"),
+            ("STATUS_END_PERIOD", 1, "Q1 0:00"),
+            ("STATUS_FINAL", 6, "Kết thúc 2OT"),
             ("STATUS_POSTPONED", 0, "Hoãn"),
         ] {
             let game = edited(1, |g| {
@@ -351,7 +437,6 @@ mod tests {
     fn details() {
         let game = &games()[0];
         assert_eq!((&game.away.periods[..], &game.home.periods[..]), (&[30, 25, 16, 25][..], &[27, 34, 26, 20][..]));
-        assert_eq!(game.home.colors, [0x008CA8, 0x1D1060]);
         assert_eq!((game.away.nickname(), &*game.away.record), ("76ers", "19-10"));
         let points = game.home.leaders[0].as_ref().unwrap();
         assert_eq!((&*points.player, &*points.value), ("G. Allen", "22"));
@@ -365,7 +450,6 @@ mod tests {
                 for key in ["linescores", "leaders", "records"] {
                     team[key] = json!({"new": "format"});
                 }
-                team["team"]["color"] = json!("blue");
             }
         });
         assert_eq!(broken.home.score, Some(107));
@@ -405,6 +489,28 @@ mod tests {
     fn sides_do_not_depend_on_order() {
         let game = edited(0, |g| g["competitions"][0]["competitors"].as_array_mut().unwrap().reverse());
         assert_eq!(game.home.abbreviation, "CHA");
+    }
+
+    #[test]
+    fn next_game() {
+        let json = include_str!("../tests/fixtures/espn-team.json");
+        let game = parse_next(json.as_bytes()).unwrap();
+        assert_eq!((&*game.away.abbreviation, game.home.nickname(), game.state), ("DEN", "Lakers", State::Scheduled));
+        assert_eq!(game.start, 1_798_081_200); // 2026-12-24T03:00Z
+        assert_eq!(game.home.logo_url(false), games()[1].home.logo_url(false));
+        assert_eq!(parse_next(json.replace("\"pre\"", "\"in\"").as_bytes()), None);
+        assert_eq!(parse_next(br#"{"team":{"nextEvent":[]}}"#), None);
+        assert_eq!(team_url("UTAH").rsplit('/').next(), Some("utah"));
+    }
+
+    #[test]
+    fn no_game_twice() {
+        let mut root: Value = serde_json::from_str(JSON).unwrap();
+        let mut newer = root["events"][1].clone();
+        newer["status"]["displayClock"] = json!("8:00");
+        root["events"].as_array_mut().unwrap().push(newer);
+        let games = parse(root.to_string().as_bytes()).unwrap().games;
+        assert_eq!((games.len(), &*games[1].status), (4, "Q2 8:00"));
     }
 
     #[test]

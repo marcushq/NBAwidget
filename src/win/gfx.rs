@@ -11,6 +11,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{UpdateLayeredWindow, HICON, UL
 
 const PREMULTIPLIED_ARGB: i32 = 0x000E_200B;
 const PIXELS: Unit = 2;
+const NO_WRAP: i32 = 0x1000 | 0x4000; // and no clipping
 
 pub fn start() {
     unsafe {
@@ -41,17 +42,18 @@ impl Drop for Font {
 pub struct Fonts {
     pub scale: f32,
     pub regular: Font,
-    pub semibold: Font,
+    pub medium: Font,
     pub small: Font,
+    pub heading: Font,
+    pub plain_heading: Font,
     pub score: Font,
     pub strong_score: Font,
-    /// The score of the large game.
+    /// The score of a large game.
     pub display: Font,
     /// On the taskbar.
     pub widget: Font,
     pub strong_widget: Font,
     pub icon: Font,
-    pub small_icon: Font,
     pub tiny_icon: Font,
     /// Holds the built-in fonts.
     own: *mut GpFontCollection,
@@ -93,13 +95,14 @@ impl Fonts {
                 result
             };
             let text = own_family("NBA Widget Text", &["Segoe UI"]);
-            let strong = own_family("NBA Widget Strong", &["Segoe UI Semibold", "Segoe UI"]);
+            let strong = own_family("NBA Widget Strong", &["Segoe UI"]);
             let icons = family(&["Segoe Fluent Icons", "Segoe MDL2 Assets"]);
-            let (regular, small, semibold) = (font(text, 13.0), font(text, 12.0), font(strong, 13.0)); // as large as Segoe UI at 14
-            let (score, strong_score) = (font(text, 16.0), font(strong, 16.0));
-            let display = font(strong, 27.0);
+            let (regular, small, medium) = (font(text, 14.0), font(text, 12.0), font(strong, 14.0));
+            let (heading, plain_heading) = (font(strong, 16.0), font(text, 16.0));
+            let (score, strong_score) = (font(text, 15.0), font(strong, 15.0));
+            let display = font(strong, 24.0);
             let (widget, strong_widget) = (font(text, 13.0), font(strong, 13.0));
-            let (icon, small_icon, tiny_icon) = (font(icons, 16.0), font(icons, 12.0), font(icons, 10.0));
+            let (icon, tiny_icon) = (font(icons, 16.0), font(icons, 12.0));
             for family in [text, strong, icons] {
                 GdipDeleteFontFamily(family);
             }
@@ -107,10 +110,10 @@ impl Fonts {
             let (mut typographic, mut format) = (null_mut(), null_mut());
             GdipStringFormatGetGenericTypographic(&mut typographic);
             GdipCloneStringFormat(typographic, &mut format);
-            GdipSetStringFormatFlags(format, 0x1000 | 0x4000); // no wrap, no clip
+            GdipSetStringFormatFlags(format, NO_WRAP);
             GdipSetStringFormatLineAlign(format, 1); // centered vertically
             Fonts {
-                scale, regular, semibold, small, score, strong_score, display, widget, strong_widget, icon, small_icon, tiny_icon,
+                scale, regular, medium, small, heading, plain_heading, score, strong_score, display, widget, strong_widget, icon, tiny_icon,
                 own, format, measuring: Canvas::new(1, 1),
             }
         }
@@ -266,6 +269,13 @@ impl Canvas {
         }
     }
 
+    /// Up to as many lines as fit, from the left.
+    pub fn wrapped_text(&self, fonts: &Fonts, text: &str, font: &Font, argb: u32, area: RectF) {
+        unsafe { GdipSetStringFormatFlags(fonts.format, 0x2000) }; // only whole lines
+        self.text(fonts, text, font, argb, area, 0);
+        unsafe { GdipSetStringFormatFlags(fonts.format, NO_WRAP) };
+    }
+
     pub fn logo(&self, image: &Image, x: f32, y: f32, scale: f32) {
         // Whole pixels keep the prescaled logo sharp.
         let (width, height) = ((logo::WIDTH * scale).round(), (logo::HEIGHT * scale).round());
@@ -294,31 +304,6 @@ impl Canvas {
         }
         if let Some(border) = border {
             self.outline(area, radius, 1.0, border);
-        }
-    }
-
-    /// Tints a rounded area from its left (or right) edge, fading out over `reach`.
-    pub fn glow_from_edge(&self, area: RectF, radius: f32, reach: f32, argb: u32, from_right: bool) {
-        let (start, end) = if from_right { (area.X + area.Width, area.X + area.Width - reach) } else { (area.X, area.X + reach) };
-        unsafe {
-            let mut state = 0;
-            GdipSaveGraphics(self.graphics, &mut state);
-            // The brush would start over beyond its end.
-            GdipSetClipRect(self.graphics, start.min(end), area.Y, reach, area.Height, 1);
-            // One pixel longer on both sides, so that rounding does not show the start of the next turn.
-            let step = if from_right { -1.0 } else { 1.0 };
-            let (from, to) = (PointF { X: start - step, Y: 0.0 }, PointF { X: end + step, Y: 0.0 });
-            let mut brush = null_mut();
-            GdipCreateLineBrush(&from, &to, argb, argb & 0x00FF_FFFF, 0, &mut brush);
-            // Slower towards the end, so that no end is visible.
-            let fade = |percent: u32| argb & 0x00FF_FFFF | (argb >> 24) * percent / 100 << 24;
-            let (colors, positions) = ([argb, fade(75), fade(35), fade(10), fade(0)], [0.0, 0.25, 0.6, 0.85, 1.0]);
-            GdipSetLinePresetBlend(brush, colors.as_ptr(), positions.as_ptr(), colors.len() as i32);
-            let path = round_path(area, radius);
-            GdipFillPath(self.graphics, brush.cast(), path);
-            GdipDeletePath(path);
-            GdipDeleteBrush(brush.cast());
-            GdipRestoreGraphics(self.graphics, state);
         }
     }
 

@@ -51,8 +51,12 @@ function Click($x, $y, [switch]$right) {
   [W]::mouse_event($down, 0, 0, 0, 0); [W]::mouse_event($up, 0, 0, 0, 0)
 }
 function ClickCenter($r, [switch]$right) { Click (($r.Left + $r.Right) / 2) (($r.Top + $r.Bottom) / 2) -right:$right }
-# Something on the settings page, by distance from its left and top edges.
-function ClickSetting($x, $y) { $r = Rect (Find $games); Click ($r.Left + $x) ($r.Top + $y) }
+# The games window has one size and one place, whatever it shows.
+function AssertSamePlace($what) {
+  if ((Text (Rect (Find $games))) -ne (Text $list)) { Shot 'failure'; throw "The window moved or changed its size: $what" }
+}
+# By distance from its left and top edges.
+function ClickPanel($x, $y) { $r = Rect (Find $games); Click ($r.Left + $x) ($r.Top + $y) }
 # A control of the games window, by distance from its left and bottom edges.
 function ClickControl($x, $up) { $r = Rect (Find $games); Click ($r.Left + $x) ($r.Bottom - $up) }
 # Screenshots also go to the log as base64, readable even when artifact uploads fail.
@@ -98,62 +102,53 @@ try {
   $list = Rect (Find $games)
   "List:    $(Text $list)"
   if ($list.Bottom -gt $bar.Top -or $list.Top -lt 0 -or $list.Right -gt $screen.Width) { throw 'Games list is off screen or covers the taskbar' }
-  # At 100% scale: 8 px of padding, 120 for the large game, 64 per other game, 88 for the controls.
-  $rows = [Math]::Floor(($list.Bottom - $list.Top - 152) / 64)
   "Title:   $(Title $widget)"
-  "Rows:    $rows"
   $playing = (Title $widget) -like '* ? *'
   if ($playing) {
-    $before = Title $widget
-    Click ($list.Left + 60) ($list.Top + 30)
+    ClickPanel 60 96 # the first game: below the bar at the top and a heading
     Start-Sleep 1
     Shot 'details'
-    $opened = Rect (Find $games)
-    if ($rows -lt 6 -and $opened.Bottom - $opened.Top -le $list.Bottom - $list.Top) { throw 'Clicking a game does not open it' }
-    'OK: clicking a game opens its details'
-    [void][W]::SetCursorPos($opened.Left + 60, $opened.Top + 30); Click ($opened.Left + 61) ($opened.Top + 30)
+    ClickPanel 190 212
+    Start-Sleep 4
+    Shot 'boxscore'
+    ClickPanel 302 212
     Start-Sleep 1
-    $before = Title $widget
-    if ($rows -gt 1) { Click ($list.Left + 330) ($list.Top + 172) } else { Click ($list.Left + 180) ($list.Top + 98) }
+    Shot 'plays'
+    AssertSamePlace 'open game'
+    ClickPanel 60 96
     Start-Sleep 1
-    Keys '{UP}{UP}{UP}' # to the first card, where the pinned game now is; the title describes it
-    WaitFor 'the pin pins the game' { (Title $games) -like '*, đang ghim' }
-    $pinned = (Title $widget).Substring(0, 4)
-    WaitFor 'logos of all listed teams are downloaded' { @(Get-ChildItem $logoFolder -Filter '*.png' -ErrorAction Ignore).Count -ge 2 * $rows }
-    Start-Sleep 9 # one turn of the rotation
-    if ((Title $widget).Substring(0, 4) -ne $pinned) { throw 'The pinned game was rotated away' }
-    'OK: pinned game stays'
-    $r = Rect (Find $games); [void][W]::SetCursorPos($r.Left + 100, $r.Top + 60); Start-Sleep -Milliseconds 500
-    WaitFor 'moving the mouse ends the keyboard focus' { (Title $games) -match ' trận$' }
+    WaitFor 'logos are downloaded' { @(Get-ChildItem $logoFolder -Filter '*.png' -ErrorAction Ignore).Count -ge 2 }
   }
   Shot 'games'
-  # Browse the days; the controls stay put at the bottom while the list changes height.
+  # Browse the days.
   $today = Title $games
   "Title:   $today"
-  ClickControl 24 70
+  ClickPanel 24 24
   WaitFor 'left arrow shows an earlier day' { (Title $games) -ne $today -and (Title $games) -match ' trận$' }
   $earlier = Title $games
   "Title:   $earlier"
-  $r = Rect (Find $games); Click ($r.Left + 60) ($r.Top + 30)
+  ClickPanel 60 96
   Start-Sleep 1
   Shot 'earlier'
-  ClickControl 24 70
+  AssertSamePlace 'another day'
+  ClickPanel 24 24
   WaitFor 'left arrow again goes further back' { (Title $games) -ne $earlier -and (Title $games) -match ' trận$' }
   "Title:   $(Title $games)"
-  ClickControl 326 70
+  ClickPanel 252 24
   WaitFor 'back to the current day' { (Title $games) -eq $today }
-  ClickControl 184 70
+  ClickPanel 188 24
   WaitFor 'right arrow shows a later day' { (Title $games) -notin $today, $earlier -and (Title $games) -match ' trận$' }
   "Title:   $(Title $games)"
   Start-Sleep 1
   Shot 'later'
-  ClickControl 144 24
+  ClickControl 118 24
   WaitFor 'standings load' { (Title $games) -eq 'Bảng xếp hạng NBA, miền Đông, 15 đội' }
-  ClickControl 144 70
+  ClickPanel 150 24
   WaitFor 'western conference' { (Title $games) -eq 'Bảng xếp hạng NBA, miền Tây, 15 đội' }
   Start-Sleep 2
   Shot 'standings'
-  ClickControl 52 24
+  AssertSamePlace 'standings'
+  ClickControl 44 24
   WaitFor 'games tab returns' { (Title $games) -like 'Các trận NBA*' }
   # The same with the keyboard, from the later day that was left open.
   [System.Windows.Forms.SendKeys]::SendWait('{LEFT}')
@@ -172,21 +167,21 @@ try {
 
   ClickCenter (Rect (Find $widget))
   WaitFor 'list reopens' { Shown $games }
-  ClickControl 354 24
+  ClickPanel 356 24
   WaitFor 'settings page opens' { (Title $games) -like 'Cài đặt*' }
   # Only hovering: Windows hides a tooltip once its control is clicked.
   $r = Rect (Find $games)
-  foreach ($i in 0..4) { [void][W]::SetCursorPos($r.Left + 95 + $i, $r.Top + 184); Start-Sleep -Milliseconds 100 }
+  foreach ($i in 0..4) { [void][W]::SetCursorPos($r.Left + 95 + $i, $r.Top + 228); Start-Sleep -Milliseconds 100 }
   Start-Sleep 1
   Shot 'tooltip'
   Start-Sleep 1
-  ClickSetting 97 184 # Los Angeles Lakers
+  ClickPanel 99 228 # Los Angeles Lakers
   WaitFor 'favorite is saved' { (Test-Path $settingsFile) -and (Get-Content $settingsFile -Raw | ConvertFrom-Json).FavoriteTeams -contains 'LAL' }
-  ClickSetting 180 384
+  ClickPanel 180 428
   WaitFor 'startup entry is written' { (Get-ItemProperty $runKey).NbaWidget -like '*NbaWidget.exe*' }
-  ClickSetting 180 384
+  ClickPanel 180 428
   WaitFor 'startup entry is removed' { -not (Get-ItemProperty $runKey).PSObject.Properties['NbaWidget'] }
-  ClickSetting 180 340
+  ClickPanel 180 384
   WaitFor 'widget moves to the left' { (Rect (Find $widget)).Left -eq $bar.Left }
   Start-Sleep 2 # logos
   Shot 'settings'
@@ -202,15 +197,15 @@ try {
   Get-NetFirewallProfile | Where-Object Enabled -eq 'False' | Set-NetFirewallProfile -Enabled True
   ClickCenter (Rect (Find $widget))
   Start-Sleep 1
-  ClickControl 144 24 # standings are recent, so they still show
+  ClickControl 118 24 # standings are recent, so they still show
   Start-Sleep 1
-  ClickControl 52 24
-  ClickControl 24 70 # a day that cannot be loaded
+  ClickControl 44 24
+  ClickPanel 24 24 # a day that cannot be loaded
   Start-Sleep 5
   Shot 'offline'
   "Title offline: $(Title $games)"
   Remove-NetFirewallRule -DisplayName NbaWidgetTest
-  $r = Rect (Find $games); Click ($r.Right - 56) ($r.Top + 34)
+  ClickPanel 320 72
   WaitFor 'try again loads the day' { (Title $games) -match '[1-9]\d* trận$' }
   Keys '{ESC}'
   Start-Sleep 1
@@ -232,10 +227,7 @@ try {
   AssertNoOverlap 'dark'
   ClickCenter (Rect (Find $widget))
   WaitFor 'list opens in dark mode' { Shown $games }
-  if ($playing) {
-    WaitFor 'dark logos are downloaded' { @(Get-ChildItem $logoFolder -Filter '*500-dark*').Count -ge 2 * $rows }
-    Start-Sleep 1
-  }
+  Start-Sleep 1
   Shot 'dark'
   ClickCenter (Rect (Find $widget))
   WaitFor 'list closes' { -not (Shown $games) }
@@ -257,7 +249,7 @@ try {
   if ($app.HasExited) { throw 'Widget crashed' }
   Stop-Process -Id $app.Id; $app.WaitForExit()
 
-  # A new score lights up and fades. The debug build takes its scores from a file.
+  # Every state of a game, with Los Angeles followed. The debug build takes its scores from a file.
   $env:NBAWIDGET_SCORES = "$PWD/scores.json"
   $feed = Get-Content tests/fixtures/espn-scoreboard.json -Raw -Encoding utf8
   Set-Content $env:NBAWIDGET_SCORES $feed
@@ -266,28 +258,67 @@ try {
   Start-Sleep 2
   ClickCenter (Rect (Find $widget))
   WaitFor 'list opens' { Shown $games }
-  Start-Sleep 1
-  function Light { # corner of the box behind the home score of the large game
+  Start-Sleep 2
+  $list = Rect (Find $games)
+  Shot 'states'
+  function Light { # beside the home score of the followed team's game, inside its light
     $r = Rect (Find $games); $dot = [System.Drawing.Bitmap]::new(1, 1)
-    [System.Drawing.Graphics]::FromImage($dot).CopyFromScreen($r.Right - 144, $r.Top + 8 + 22, 0, 0, $dot.Size)
+    [System.Drawing.Graphics]::FromImage($dot).CopyFromScreen($r.Left + 209, $r.Top + 132, 0, 0, $dot.Size)
     $dot.GetPixel(0, 0).Name
   }
+  function Refresh { [void][W]::PostMessage((Find $widget), 0x218, 0x12, 0) } # "the PC woke up"
   $before = Light
   Set-Content $env:NBAWIDGET_SCORES $feed.Replace('"score": "37"', '"score": "40"')
-  [void][W]::PostMessage((Find $widget), 0x218, 0x12, 0) # "the PC woke up" makes it fetch the scores
+  Refresh
   foreach ($i in 1..100) { if ((Title $widget) -like 'IND 29 - 40*') { break }; Start-Sleep -Milliseconds 10 }
   Start-Sleep -Milliseconds 100
   $lit = Light
   Shot 'flash'
-  ClickControl 144 24
-  Start-Sleep 2
-  Shot 'favorite'
-  ClickControl 52 24
-  Start-Sleep 2
+  Start-Sleep 4
   "Light:   $before, lit $lit, after $(Light)"
   if ($lit -eq $before) { throw 'A new score does not light up' }
   if ((Light) -ne $before) { throw 'The light does not go out' }
   'OK: a new score lights up and fades'
+
+  # The finished game is the last row.
+  ClickPanel 100 388
+  Start-Sleep 1
+  Keys 'p'
+  WaitFor 'P shows the game on the taskbar' { (Title $widget) -like 'PHI 96 - 107 CHA*' }
+  Shot 'final'
+  Set-Content $env:NBAWIDGET_SCORES $feed
+  Refresh
+  Start-Sleep 1
+  if ((Title $widget) -notlike 'PHI *') { throw 'The chosen game did not stay' }
+  'OK: the chosen game stays'
+  Keys '{TAB}{TAB}{TAB}'
+  WaitFor 'the tabs can be reached with the keyboard' { (Title $games) -like '*: Box score' }
+  Keys '{ENTER}'
+  Start-Sleep 4
+  Shot 'finalbox'
+  Keys '{RIGHT}{ENTER}'
+  Start-Sleep 1
+  Shot 'finalplays'
+  Keys 'p'
+  WaitFor 'P again goes back to the followed team' { (Title $widget) -like 'IND 29 - 37 LAL*' }
+  ClickControl 118 24
+  Start-Sleep 2
+  Shot 'favorite'
+  ClickControl 44 24
+
+  Set-Content $env:NBAWIDGET_SCORES '{"events":[]}'
+  Refresh
+  WaitFor 'a day without games' { (Title $games) -like '*0 trận*' }
+  Start-Sleep 3 # the followed team's next game
+  Shot 'empty'
+  Set-Content $env:NBAWIDGET_SCORES $feed
+  Refresh
+  WaitFor 'games are back' { (Title $games) -like '*4 trận*' }
+  Remove-Item $env:NBAWIDGET_SCORES
+  Refresh
+  Start-Sleep 2
+  Shot 'stale'
+  AssertSamePlace 'every state'
   if ($app.HasExited) { throw 'Widget crashed' }
 }
 finally { if (-not $app.HasExited) { Stop-Process -Id $app.Id } }

@@ -42,7 +42,7 @@ impl Flashes {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::rotator::tests::game;
+    use crate::slate::tests::game;
 
     fn scored(away: i32, home: i32) -> Vec<Game> {
         let mut game = game("DET", "OKC", State::Live, 0);

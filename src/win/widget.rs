@@ -2,8 +2,11 @@
 
 use super::gfx::{rect, Canvas, Fonts};
 use super::logos::Logos;
-use super::util::{accent, now, to_local};
+use super::util::{now, to_local};
 use nbacore::{game::Game, logo};
+
+/// The orange of the ball in the tray.
+pub const ACCENT: u32 = 0xFFFF_8C00;
 
 /// Everything that decides how the widget looks. It is only drawn again when this changes.
 #[derive(Clone, PartialEq)]
@@ -23,8 +26,8 @@ pub struct Look {
 #[derive(Clone, Copy, PartialEq)]
 pub enum Detail {
     Full,
-    /// Logos stand for the team names.
-    NoNames,
+    NoLogos,
+    /// Also without the status.
     ScoreOnly,
 }
 
@@ -32,11 +35,11 @@ impl Detail {
     /// The least room worth using, at 100% scale.
     pub const MINIMUM: f32 = 180.0;
 
-    /// Judged by the widest possible game, so the layout stays the same while games rotate.
+    /// Judged by the widest possible game, so the layout stays the same when the game changes.
     pub fn for_width(width: f32) -> Detail {
         match width {
-            330.0.. => Detail::Full,
-            265.0.. => Detail::NoNames,
+            310.0.. => Detail::Full,
+            235.0.. => Detail::NoLogos,
             _ => Detail::ScoreOnly,
         }
     }
@@ -54,6 +57,7 @@ pub struct Side {
     score: Option<i32>,
     leads: bool,
     logo: Option<String>,
+    /// Only to notice when it has arrived.
     logo_ready: bool,
 }
 
@@ -107,24 +111,21 @@ pub fn draw(look: &Look, fonts: &Fonts, logos: &Logos) -> Canvas {
     let (away_score, home_score) = (score(away), score(home));
     let separator = if away.score.is_some() { "-" } else { "@" };
 
-    let name_width = |side: &Side| {
-        if look.detail == Detail::Full || !side.logo_ready { width(&side.name, side, 32.0) } else { 0.0 }
-    };
-    let (away_name_width, home_name_width) = (name_width(away), name_width(home));
+    let (away_name_width, home_name_width) = (width(&away.name, away, 32.0), width(&home.name, home, 32.0));
     let score_width = |text: &str, side| if text.is_empty() { 0.0 } else { width(text, side, 26.0) + 6.0 * s };
     let (away_score_width, home_score_width) = (score_width(&away_score, away), score_width(&home_score, home));
     let separator_width = fonts.width(separator, &fonts.widget) + 1.0;
     let show_status = look.detail != Detail::ScoreOnly || away.score.is_none();
     let status_width = if !show_status { 0.0 } else { (fonts.width(status, &fonts.widget) + 1.0).max(56.0 * s) + 10.0 * s };
 
-    let logo = (logo::WIDTH * s).round();
-    let total = 10.0 * s + logo + 6.0 * s + away_name_width + away_score_width + 10.0 * s + separator_width
+    let logo = if look.detail == Detail::Full { (logo::WIDTH * s).round() + 2.0 * s } else { 0.0 };
+    let total = 10.0 * s + logo + away_name_width + away_score_width + 10.0 * s + separator_width
         + home_score_width + home_name_width + 6.0 * s + logo + status_width + 10.0 * s;
     let canvas = blank(total, look);
 
     let mut x = 10.0 * s;
     let image = |x: f32, side: &Side| {
-        if let Some(image) = logos.ready(side.logo.as_deref()) {
+        if let Some(image) = logos.ready(side.logo.as_deref()).filter(|_| logo > 0.0) {
             canvas.logo(image, x, (height - logo::HEIGHT * s) / 2.0, s);
         }
     };
@@ -134,14 +135,12 @@ pub fn draw(look: &Look, fonts: &Fonts, logos: &Logos) -> Canvas {
     let light = |x: f32, width: f32, level: u8| {
         if level > 0 {
             let area = rect(x - 4.0 * s, height / 2.0 - 12.0 * s, width + 8.0 * s, 24.0 * s);
-            canvas.round_rect(area, 4.0 * s, glow(accent(look.dark), level), None);
+            canvas.round_rect(area, 4.0 * s, glow(ACCENT, level), None);
         }
     };
     image(x, away);
-    x += logo + 6.0 * s;
-    if away_name_width > 0.0 {
-        text(x, away_name_width, &away.name, font(away), strong, 0);
-    }
+    x += logo;
+    text(x, away_name_width, &away.name, font(away), strong, 0);
     x += away_name_width;
     light(x + 6.0 * s, away_score_width - 6.0 * s, look.flash[0]);
     text(x, away_score_width, &away_score, font(away), strong, 2);
@@ -151,12 +150,10 @@ pub fn draw(look: &Look, fonts: &Fonts, logos: &Logos) -> Canvas {
     light(x, home_score_width - 6.0 * s, look.flash[1]);
     text(x, home_score_width, &home_score, font(home), strong, 0);
     x += home_score_width;
-    if home_name_width > 0.0 {
-        text(x, home_name_width, &home.name, font(home), strong, 2);
-    }
-    x += home_name_width + 6.0 * s;
+    text(x, home_name_width, &home.name, font(home), strong, 2);
+    x += home_name_width + if logo > 0.0 { 2.0 * s } else { 0.0 };
     image(x, home);
-    x += logo + 10.0 * s;
+    x += logo + if logo > 0.0 { 4.0 * s } else { 6.0 * s };
     if show_status {
         text(x, status_width, status, &fonts.widget, soft, 0);
     }

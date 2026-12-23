@@ -24,8 +24,6 @@ pub struct Team {
     pub short_name: String,
     /// Wins and losses, as "16-12".
     pub record: String,
-    /// The team's colors as RGB, the main one first.
-    pub colors: Vec<u32>,
     /// Points in each period so far.
     pub periods: Vec<u16>,
     /// In points, rebounds and assists: of this game, or per game this season before it starts.
@@ -80,6 +78,20 @@ impl Game {
         matches!((self.away.score, self.home.score), (Some(a), Some(h)) if h > a)
     }
 
+    /// As one sentence, for screen readers.
+    pub fn describe(&self, status: &str) -> String {
+        let side = |team: &Team| match team.score {
+            Some(score) => format!("{} {score}", team.nickname()),
+            None => team.nickname().to_string(),
+        };
+        let state = match self.state {
+            State::Live => "đang diễn ra, ",
+            State::Scheduled => "sắp diễn ra, ",
+            State::Finished => "",
+        };
+        format!("{}, {}, {state}{status}", side(&self.away), side(&self.home))
+    }
+
     pub fn has_details(&self) -> bool {
         [&self.away, &self.home].iter().any(|team| !team.periods.is_empty() || team.leaders.iter().any(Option::is_some))
     }
@@ -88,16 +100,21 @@ impl Game {
         self.away.score.is_some() && self.home.score.is_some()
     }
 
-    /// Status for display. `local` is the tip-off in the user's time zone.
-    pub fn display_status(&self, local: LocalTime, now: LocalTime) -> String {
+    /// Status for display. `local` is the tip-off in the user's time zone; its date is left out if it is that of `shown`.
+    pub fn display_status(&self, local: LocalTime, shown: LocalTime) -> String {
         if self.state != State::Scheduled {
-            self.status.clone()
+            if self.status.is_empty() { "Chưa có dữ liệu".into() } else { self.status.clone() }
         } else if !self.start_known {
             "Chưa có giờ".into()
-        } else if (local.year, local.month, local.day) == (now.year, now.month, now.day) {
-            format!("{:02}:{:02}", local.hour, local.minute)
         } else {
-            format!("{:02}/{:02} {:02}:{:02}", local.day, local.month, local.hour, local.minute)
+            // "00:00" looks like a missing time, but games at noon in New York do start at midnight in Vietnam.
+            let midnight = (local.hour, local.minute) == (0, 0);
+            let time = if midnight { "Nửa đêm".into() } else { format!("{:02}:{:02}", local.hour, local.minute) };
+            if (local.year, local.month, local.day) == (shown.year, shown.month, shown.day) {
+                time
+            } else {
+                format!("{:02}/{:02} {}", local.day, local.month, if midnight { "nửa đêm" } else { &time })
+            }
         }
     }
 }
