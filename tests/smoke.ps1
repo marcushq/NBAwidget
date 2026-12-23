@@ -123,11 +123,12 @@ try {
     Start-Sleep 9 # one turn of the rotation
     if ((Title $widget).Substring(0, 4) -ne $pinned) { throw 'The pinned game was rotated away' }
     'OK: pinned game stays'
-    $r = Rect (Find $games); [void][W]::SetCursorPos($r.Left + 100, $r.Top + 60); Start-Sleep -Milliseconds 500 # ends the keyboard focus
+    $r = Rect (Find $games); [void][W]::SetCursorPos($r.Left + 100, $r.Top + 60); Start-Sleep -Milliseconds 500
+    WaitFor 'moving the mouse ends the keyboard focus' { (Title $games) -match ' trận$' }
   }
   Shot 'games'
   # Browse the days; the controls stay put at the bottom while the list changes height.
-  $today = (Title $games) -replace ': .*' # without the card that the keyboard selected
+  $today = Title $games
   "Title:   $today"
   ClickControl 24 70
   WaitFor 'left arrow shows an earlier day' { (Title $games) -ne $today -and (Title $games) -match ' trận$' }

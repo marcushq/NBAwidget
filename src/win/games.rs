@@ -250,11 +250,10 @@ impl GamesWindow {
             return false;
         }
         let item = at.and_then(|(x, y)| self.item_at(x, y));
-        let changed = item != self.selected;
-        if changed {
-            self.selected = item;
-            self.focus = false;
-        }
+        // Any real move ends the keyboard's turn, also one within the focused control.
+        let changed = item != self.selected || self.focus;
+        self.selected = item;
+        self.focus = false;
         changed
     }
 
@@ -298,6 +297,9 @@ impl GamesWindow {
         let hit = &self.hits[index];
         self.selected = Some(hit.item);
         self.focus = true;
+        let mut mouse = POINT { x: 0, y: 0 };
+        unsafe { GetCursorPos(&mut mouse) };
+        self.mouse = (mouse.x, mouse.y); // from here on, only a move counts
         if hit.in_page {
             let top = hit.area.Y - PADDING + self.scroll;
             self.scroll = self.scroll.clamp((top + hit.area.Height - self.page_height).min(top), top);
