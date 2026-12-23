@@ -256,7 +256,7 @@ try {
 
   # Every state of a game, with Los Angeles followed. The debug build takes its scores from a file.
   New-Item -ItemType Directory -Force (Split-Path $settingsFile) | Out-Null
-  Set-Content $settingsFile '{"FavoriteTeams":["LAL"],"Side":"Left"}'
+  Set-Content $settingsFile '{"FavoriteTeams":["LAL","MIN","DEN"],"Side":"Left"}'
   $env:NBAWIDGET_SCORES = "$PWD/scores.json"
   $feed = Get-Content tests/fixtures/espn-scoreboard.json -Raw -Encoding utf8
   Set-Content $env:NBAWIDGET_SCORES $feed

@@ -64,7 +64,7 @@ const ICON_FORWARD: &str = "\u{E76C}";
 const ICON_SETTINGS: &str = "\u{E713}";
 const ICON_OPEN: &str = "\u{E70D}";
 const ICON_CLOSE: &str = "\u{E70E}";
-const ICON_STAR: &str = "\u{E734}";
+const ICON_STAR: &str = "\u{E735}";
 
 const RECORD_HINT: &str = "Số trận thắng và số trận thua";
 const BEHIND_HINT: &str = "Games behind: số trận kém đội đầu bảng";
@@ -588,6 +588,7 @@ const SOFT: u32 = 0xC5FF_FFFF;
 /// Only for lines and what cannot be used.
 const FAINT: u32 = 0x5DFF_FFFF;
 const ON_ACCENT: u32 = 0xFF00_0000;
+const STAR: u32 = 0xFFFF_C83D;
 const LIVE: u32 = 0xFFFF_7B7B;
 
 /// Draws in units of 100% scale.
@@ -702,17 +703,9 @@ impl Pen<'_> {
         }
     }
 
-    /// With the star of a followed team at its corner.
-    fn team_logo(&mut self, team: &Team, x: f32, y: f32, slate: &Slate) {
-        self.logo(team.logo_url(true).as_deref(), x, y);
-        if slate.is_followed(team) {
-            self.star(x - 5.0, y - 5.0);
-        }
-    }
-
-    fn star(&self, x: f32, y: f32) {
-        self.fill(x, y, 16.0, 16.0, 8.0, BACKGROUND);
-        self.text(ICON_STAR, &self.fonts.tiny_icon, ACCENT, x, y, 16.0, 16.0, 1);
+    /// Marks a followed team. In a box 16 wide.
+    fn star(&self, x: f32, y: f32, height: f32) {
+        self.text(ICON_STAR, &self.fonts.tiny_icon, STAR, x, y, 16.0, height, 1);
     }
 
     fn top_bar(&mut self, content: &Content) {
@@ -851,9 +844,12 @@ impl Pen<'_> {
         for (index, team) in [&game.away, &game.home].into_iter().enumerate() {
             let (strong, color) = strength[index];
             let y = y + (GAME_ROW - 2.0 * LINE) / 2.0 + index as f32 * LINE;
-            self.team_logo(team, LEFT - 3.0, y + (LINE - logo::HEIGHT) / 2.0, slate);
+            self.logo(team.logo_url(true).as_deref(), LEFT - 3.0, y + (LINE - logo::HEIGHT) / 2.0);
             let font = if strong { &self.fonts.medium } else { &self.fonts.regular };
             self.text(team.nickname(), font, color, LEFT + 32.0, y, SCORES - LEFT - 80.0, LINE, 0);
+            if slate.is_followed(team) {
+                self.star(LEFT + 34.0 + self.width(team.nickname(), font), y, LINE);
+            }
             if let Some(score) = team.score {
                 self.light(flash[index], SCORES - 34.0, y + 1.0, 40.0, LINE - 2.0);
                 let font = if strong { &self.fonts.strong_score } else { &self.fonts.score };
@@ -875,9 +871,12 @@ impl Pen<'_> {
             let ((strong, color), home) = (strength[index], index == 1);
             let place = |x: f32, width: f32| if home { RIGHT - x - width } else { LEFT + x };
             let align = if home { 2 } else { 0 };
-            self.team_logo(team, place(-3.0, logo::WIDTH), y + 12.0, slate);
+            self.logo(team.logo_url(true).as_deref(), place(-3.0, logo::WIDTH), y + 12.0);
             let font = if strong { &self.fonts.heading } else { &self.fonts.plain_heading };
             self.text(team.nickname(), font, color, place(32.0, 134.0), y + 12.0, 134.0, 24.0, align);
+            if slate.is_followed(team) {
+                self.star(place(35.0 + self.width(team.nickname(), font), 16.0), y + 12.0, 24.0);
+            }
             self.text(&team.record, &self.fonts.small, SOFT, place(0.0, 80.0), y + 42.0, 80.0, 28.0, align);
             if let Some(score) = team.score {
                 let x = if home { MIDDLE + 14.0 } else { MIDDLE - 14.0 - 60.0 };
@@ -1054,16 +1053,20 @@ impl Pen<'_> {
                 self.text(group, &self.fonts.small, SOFT, LEFT, y + 2.0, 200.0, HEADING - 2.0, 0);
                 y += HEADING;
             }
-            if slate.is_followed(&row.team) {
+            let followed = slate.is_followed(&row.team);
+            if followed {
                 self.fill(PADDING + 2.0, y, INNER - 4.0, ROW, BUTTON_RADIUS, HOVER);
             }
             self.text(&(index + 1).to_string(), &self.fonts.small, SOFT, PADDING + 3.0, y, 17.0, ROW, 2);
-            self.team_logo(&row.team, PADDING + 23.0, y + 8.0, slate);
-            let room = WINS - self.width(&row.record, &self.fonts.regular) - 2.0 - NAME;
+            self.logo(row.team.logo_url(true).as_deref(), PADDING + 23.0, y + 8.0);
+            let room = WINS - self.width(&row.record, &self.fonts.regular) - 2.0 - NAME - if followed { 18.0 } else { 0.0 };
             let name = row.team.display_name();
             // Slightly smaller than other text, so that even "Minnesota Timberwolves" fits.
-            let name = if self.width(name, &self.fonts.widget) <= room { name } else { &row.team.abbreviation };
+            let name = if self.width(name, &self.fonts.widget) <= room { name } else { row.team.nickname() };
             self.text(name, &self.fonts.widget, TEXT, NAME, y, room, ROW, 0);
+            if followed {
+                self.star(NAME + 2.0 + self.width(name, &self.fonts.widget), y, ROW);
+            }
             for (right, value) in [(WINS, &row.record), (BEHIND, &row.games_behind), (STREAK, &row.streak)] {
                 self.text(value, &self.fonts.regular, TEXT, right - 60.0, y, 60.0, ROW, 2);
             }
@@ -1086,7 +1089,7 @@ impl Pen<'_> {
             self.logo(Some(&teams::logo_url(abbreviation, true)), x + (width - logo::WIDTH) / 2.0, y + 5.0);
             self.text(abbreviation, &self.fonts.small, TEXT, x, y + 28.0, width, 16.0, 1);
             if on {
-                self.star(x + width - 19.0, y + 3.0);
+                self.star(x + width - 16.0, y + 2.0, 16.0);
             }
         }
         let y = top + SETTINGS_TOP + teams::ALL.len().div_ceil(TILE_COLUMNS) as f32 * TILE.1 + 4.0;

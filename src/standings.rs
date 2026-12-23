@@ -53,6 +53,8 @@ struct TeamInfo<'a> {
     abbreviation: Cow<'a, str>,
     #[serde(borrow, rename = "displayName")]
     name: Cow<'a, str>,
+    #[serde(borrow, rename = "shortDisplayName", default)]
+    short_name: Cow<'a, str>,
     #[serde(borrow, default)]
     logos: Vec<Logo<'a>>,
 }
@@ -90,7 +92,13 @@ fn row(entry: &Entry) -> (u32, Row) {
         .find(|url| url.starts_with("https://") && url.contains("/teamlogos/nba/500/"))
         .map(|url| if url.contains("/scoreboard/") { url.into() } else { url.replace("/nba/500/", "/nba/500/scoreboard/") });
     let row = Row {
-        team: Team { abbreviation: entry.team.abbreviation.to_string(), name: entry.team.name.to_string(), logo, ..Team::default() },
+        team: Team {
+            abbreviation: entry.team.abbreviation.to_string(),
+            name: entry.team.name.to_string(),
+            short_name: entry.team.short_name.to_string(),
+            logo,
+            ..Team::default()
+        },
         record: format!("{}-{}", stat("wins"), stat("losses")),
         games_behind: stat("gamesbehind").replace('.', ","),
         streak: stat("streak").replace('W', "T").replace('L', "B"), // thắng, bại
