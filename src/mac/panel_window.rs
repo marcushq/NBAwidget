@@ -3,8 +3,9 @@
 use super::gfx::{Canvas, RectF};
 use super::shell::Shell;
 use crate::app::{dispatch, Event, Key};
+use crate::panel::WINDOW_RADIUS;
 use objc2::rc::Retained;
-use objc2::runtime::AnyObject;
+use objc2::runtime::{AnyClass, AnyObject};
 use objc2::{define_class, msg_send, AnyThread, MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::*;
 use objc2_foundation::*;
@@ -12,6 +13,8 @@ use objc2_quartz_core::{CALayer, CATransaction};
 
 /// Distance to the menu bar and the screen's edges.
 const GAP: f64 = 8.0;
+/// Drawn over the glass, so that the text can be read whatever is behind it.
+const SHADE: u32 = 0x8C0A_0A0A;
 
 define_class!(
     // SAFETY: NSPanel may be subclassed, and nothing is stored here.
@@ -150,6 +153,7 @@ pub struct PanelWindow {
     window: Retained<Window>,
     view: Retained<View>,
     layer: Retained<CALayer>,
+    glass: bool,
     /// Closes the panel on a click in another program, also one that does not take the focus.
     monitor: Option<Retained<AnyObject>>,
     /// The item in the menu bar, on the screen, and the part of that screen that is free.
@@ -189,7 +193,21 @@ impl PanelWindow {
             NSTrackingArea::initWithRect_options_owner_userInfo(NSTrackingArea::alloc(), nothing, options, Some(&view), None)
         };
         view.addTrackingArea(&area);
-        window.setContentView(Some(&view));
+        // Macs before version 26 have no glass, and some people turn see-through things off.
+        let see_through = !NSWorkspace::sharedWorkspace().accessibilityDisplayShouldReduceTransparency();
+        let glass = see_through && AnyClass::get(c"NSGlassEffectView").is_some();
+        if glass {
+            let glass = NSGlassEffectView::new(mtm);
+            glass.setCornerRadius(WINDOW_RADIUS as f64);
+            // The text is white, so the glass stays dark also over bright windows.
+            // SAFETY: an extern constant of AppKit.
+            glass.setAppearance(NSAppearance::appearanceNamed(unsafe { NSAppearanceNameDarkAqua }).as_deref());
+            view.setAutoresizingMask(NSAutoresizingMaskOptions::ViewWidthSizable | NSAutoresizingMaskOptions::ViewHeightSizable);
+            glass.setContentView(Some(&view));
+            window.setContentView(Some(&glass));
+        } else {
+            window.setContentView(Some(&view));
+        }
         window.makeFirstResponder(Some(&view));
 
         let this = id(&window);
@@ -197,7 +215,7 @@ impl PanelWindow {
         let clicks = NSEventMask::LeftMouseDown | NSEventMask::RightMouseDown;
         let monitor = NSEvent::addGlobalMonitorForEventsMatchingMask_handler(clicks, &clicked);
         let (anchor, screen) = shell.anchor();
-        PanelWindow { window, view, layer, monitor, anchor, screen, scale: shell.scale() }
+        PanelWindow { window, view, layer, glass, monitor, anchor, screen, scale: shell.scale() }
     }
 
     pub fn id(&self) -> isize {
@@ -214,6 +232,11 @@ impl PanelWindow {
             unsafe { NSEvent::removeMonitor(monitor) };
         }
         self.window.close();
+    }
+
+    /// What to draw over the glass, if there is any.
+    pub fn glass(&self) -> Option<u32> {
+        self.glass.then_some(SHADE)
     }
 
     /// The greatest possible height, at 100% scale.

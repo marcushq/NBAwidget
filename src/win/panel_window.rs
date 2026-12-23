@@ -84,6 +84,11 @@ impl PanelWindow {
         unsafe { DestroyWindow(self.window) };
     }
 
+    /// What to draw over a see-through background; Windows has none.
+    pub fn glass(&self) -> Option<u32> {
+        None
+    }
+
     /// The greatest possible height, at 100% scale.
     pub fn room(&self) -> f32 {
         primary_monitor().map_or(0.0, |m| (m.rcWork.bottom - m.rcWork.top) as f32 / self.scale - 2.0 * GAP)

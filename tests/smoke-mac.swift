@@ -135,6 +135,21 @@ func checkScrolling(_ what: String) {
     say("OK: scrolling is sharp \(what)")
 }
 
+/// Shows a picture behind everything: white, or stripes in strong colors.
+func wallpaper(_ name: String, _ colors: [NSColor]) {
+    let image = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 1024, pixelsHigh: 768, bitsPerSample: 8, samplesPerPixel: 4,
+        hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+    NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: image)
+    for index in 0..<16 {
+        colors[index % colors.count].setFill()
+        NSRect(x: index * 64, y: 0, width: 64, height: 768).fill()
+    }
+    let url = URL(fileURLWithPath: "/tmp/\(name).png")
+    try! image.representation(using: .png, properties: [:])!.write(to: url)
+    try! NSWorkspace.shared.setDesktopImageURL(url, for: NSScreen.main!)
+    pause(2)
+}
+
 say("Accessibility allowed: \(AXIsProcessTrusted()), \(ProcessInfo.processInfo.operatingSystemVersionString)")
 try! app.run()
 waitFor("the item appears with a score or message") { itemTitle().count > 5 && itemPlace().width > 20 }
@@ -214,6 +229,10 @@ click(CGPoint(x: itemPlace().midX, y: itemPlace().midY))
 waitFor("the panel has the same size on Retina") { panel()?.size == first.size }
 pause(3)
 shot("live")
+wallpaper("white", [.white])
+shot("white")
+wallpaper("colors", [.systemRed, .systemYellow, .systemGreen, .systemBlue, .systemPurple, .white])
+shot("colors")
 memory("on Retina")
 key(48, .maskControl)
 pause(3)

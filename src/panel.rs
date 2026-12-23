@@ -28,7 +28,7 @@ const FOOTER: f32 = 48.0;
 const CARD_GAP: f32 = 4.0;
 /// The curves of the window and the cards inside run in parallel.
 const CARD_RADIUS: f32 = 12.0;
-const WINDOW_RADIUS: f32 = CARD_RADIUS + PADDING;
+pub const WINDOW_RADIUS: f32 = CARD_RADIUS + PADDING;
 const BUTTON_RADIUS: f32 = 8.0;
 
 const HEADING: f32 = 28.0;
@@ -357,7 +357,8 @@ impl Panel {
         };
         canvas.clear(0);
         let whole = rect(0.5, 0.5, width as f32 - 1.0, height as f32 - 1.0);
-        canvas.round_rect(whole, WINDOW_RADIUS * s, BACKGROUND, Some(BORDER));
+        let (background, border) = self.window.glass().map_or((BACKGROUND, Some(BORDER)), |shade| (shade, None));
+        canvas.round_rect(whole, WINDOW_RADIUS * s, background, border);
         let page = (self.page_top, self.page_top + self.page_height);
         let mut pen = Pen { canvas: &canvas, fonts, logos, s, page, hits: &mut self.hits, selected: self.selected };
 
