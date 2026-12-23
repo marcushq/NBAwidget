@@ -116,7 +116,7 @@ try {
     $before = Title $widget
     if ($rows -gt 1) { Click ($list.Left + 330) ($list.Top + 162) } else { Click ($list.Left + 180) ($list.Top + 98) }
     Start-Sleep 1
-    Keys '+{TAB}' # from the pin to its card, which the title then describes
+    Keys '{UP}{UP}{UP}' # to the first card, where the pinned game now is; the title describes it
     WaitFor 'the pin pins the game' { (Title $games) -like '*, đang ghim' }
     $pinned = (Title $widget).Substring(0, 4)
     WaitFor 'logos of all listed teams are downloaded' { @(Get-ChildItem $logoFolder -Filter '*.png' -ErrorAction Ignore).Count -ge 2 * $rows }
