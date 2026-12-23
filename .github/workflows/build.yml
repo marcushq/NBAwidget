@@ -11,6 +11,17 @@ env:
   TARGET: x86_64-pc-windows-gnu
 
 jobs:
+  memory:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup target add $env:TARGET
+      - run: cargo build --release --locked --target $env:TARGET
+      - name: Check memory use
+        shell: pwsh
+        run: ./tests/memory.ps1 -LimitMB 10
+
   windows:
     runs-on: windows-latest
     timeout-minutes: 15
@@ -24,9 +35,6 @@ jobs:
       - name: Click through the widget
         shell: pwsh
         run: ./tests/smoke.ps1
-      - name: Check memory use
-        shell: pwsh
-        run: ./tests/memory.ps1 -LimitMB 10
       # Uploads are a convenience: a full artifact quota must not fail the checks above.
       - uses: actions/upload-artifact@v4
         if: always()

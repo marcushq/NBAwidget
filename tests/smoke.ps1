@@ -127,7 +127,7 @@ try {
   }
   Shot 'games'
   # Browse the days; the controls stay put at the bottom while the list changes height.
-  $today = Title $games
+  $today = (Title $games) -replace ': .*' # without the card that the keyboard selected
   "Title:   $today"
   ClickControl 24 70
   WaitFor 'left arrow shows an earlier day' { (Title $games) -ne $today -and (Title $games) -match ' trận$' }
