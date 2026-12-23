@@ -362,7 +362,7 @@ impl GamesWindow {
             if content.offline && !content.failed {
                 pen.text("Mất kết nối", &fonts.small, pen.colors.live, x, y, width - 72.0, 32.0, 2);
                 pen.button(Item::Retry, "Thử lại", PADDING + INNER - 72.0, y, 72.0, pen.colors.accent);
-            } else {
+            } else if matches!(content.page, Page::Games { .. }) {
                 pen.text(content.status, &fonts.small, pen.colors.soft, x, y, width, 32.0, 2);
             }
         }
@@ -572,20 +572,18 @@ impl<'a> Pen<'a> {
         }
     }
 
-    fn team(&mut self, team: &Team, strong: bool, x: f32, y: f32, width: f32, rotator: &Rotator) {
+    /// `behind`: grayed, as the team that is losing or has lost.
+    #[allow(clippy::too_many_arguments)]
+    fn team(&mut self, team: &Team, strong: bool, behind: bool, x: f32, y: f32, width: f32, rotator: &Rotator) {
         self.logo(team.logo_url(self.dark).as_deref(), x, y);
-        let (font, color) = self.emphasis(strong);
+        let font = if strong { &self.fonts.semibold } else { &self.fonts.regular };
+        let color = if behind { self.colors.soft } else { self.colors.text };
         let (x, name) = (x + 38.0, team.display_name());
         self.text(name, font, color, x, y, width - 38.0, logo::HEIGHT, 0);
         if rotator.is_favorite(team) {
             let end = x + self.fonts.width(name, font) / self.s + 5.0;
             self.text(ICON_STAR, &self.fonts.tiny_icon, self.colors.accent, end, y, 14.0, logo::HEIGHT, 0);
         }
-    }
-
-    fn emphasis(&self, strong: bool) -> (&'a Font, u32) {
-        let fonts = self.fonts;
-        if strong { (&fonts.semibold, self.colors.text) } else { (&fonts.regular, self.colors.soft) }
     }
 
     fn game(&mut self, game: &Game, top: f32, hover: bool, rotator: &Rotator) {
@@ -595,13 +593,11 @@ impl<'a> Pen<'a> {
         let tied = !game.away_leads() && !game.home_leads();
         for (line, team, leads) in [(0.0, &game.away, game.away_leads()), (1.0, &game.home, game.home_leads())] {
             let y = top + 2.0 + line * 24.0;
-            self.team(team, leads, left, y, 204.0, rotator);
+            let behind = !leads && !tied;
+            self.team(team, leads, behind, left, y, 204.0, rotator);
             if let Some(score) = team.score {
-                let (_, mut color) = self.emphasis(leads);
                 let font = if leads { &self.fonts.strong_score } else { &self.fonts.score };
-                if tied {
-                    color = self.colors.text;
-                }
+                let color = if behind { self.colors.soft } else { self.colors.text };
                 self.text(&score.to_string(), font, color, left + 200.0, y, 40.0, 24.0, 2);
             }
         }
@@ -652,8 +648,8 @@ impl<'a> Pen<'a> {
             }
             let favorite = rotator.is_favorite(&row.team);
             self.text(&(index + 1).to_string(), &self.fonts.small, self.colors.soft, left - 2.0, y, 18.0, RANK, 2);
-            self.team(&row.team, favorite, left + 24.0, y + 1.0, 200.0, rotator);
-            let (font, _) = self.emphasis(favorite);
+            self.team(&row.team, favorite, false, left + 24.0, y + 1.0, 200.0, rotator);
+            let font = if favorite { &self.fonts.semibold } else { &self.fonts.regular };
             for ((x, width), value) in columns.into_iter().zip([&row.record, &row.games_behind, &row.streak]) {
                 self.text(value, font, self.colors.text, left + x, y, width, RANK, 2);
             }

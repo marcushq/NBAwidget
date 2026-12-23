@@ -92,7 +92,7 @@ fn row(entry: &Entry) -> (u32, Row) {
     let row = Row {
         team: Team { abbreviation: entry.team.abbreviation.to_string(), name: entry.team.name.to_string(), score: None, logo },
         record: format!("{}-{}", stat("wins"), stat("losses")),
-        games_behind: stat("gamesbehind").into(),
+        games_behind: stat("gamesbehind").replace('.', ","),
         streak: stat("streak").replace('W', "T").replace('L', "B"), // thắng, bại
     };
     (stat("playoffseed").parse().unwrap_or(u32::MAX), row)

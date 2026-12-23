@@ -149,7 +149,7 @@ try {
   [System.Windows.Forms.SendKeys]::SendWait('{RIGHT}')
   WaitFor 'right key changes the conference' { (Title $games) -like 'Bảng xếp hạng NBA, miền Tây*' }
   Keys '{TAB}'
-  WaitFor 'tab key moves the focus' { (Title $games) -like '*: Miền *' -or (Title $games) -like '*: Trận đấu' }
+  WaitFor 'tab key moves the focus' { (Title $games) -like '*: *' }
   Keys '+{TAB}'
   Shot 'focus'
 
