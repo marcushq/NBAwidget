@@ -20,7 +20,7 @@ jobs:
       - run: cargo build --release --locked --target $env:TARGET
       - name: Check memory use
         shell: pwsh
-        run: ./tests/memory.ps1 -LimitMB 10
+        run: ./tests/memory.ps1 -Exe target/$env:TARGET/release/NbaWidget.exe -LimitMB 10
 
   windows:
     runs-on: windows-latest
