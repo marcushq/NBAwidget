@@ -62,6 +62,8 @@ const ANIMATION: Duration = Duration::from_millis(170);
 const ICON_BACK: &str = "\u{E76B}";
 const ICON_FORWARD: &str = "\u{E76C}";
 const ICON_SETTINGS: &str = "\u{E713}";
+const ICON_OPEN: &str = "\u{E70D}";
+const ICON_CLOSE: &str = "\u{E70E}";
 const ICON_STAR: &str = "\u{E734}";
 
 const RECORD_HINT: &str = "Số trận thắng và số trận thua";
@@ -858,8 +860,8 @@ impl Pen<'_> {
                 self.text(&team.record, &self.fonts.small, SOFT, SCORES - 46.0, y, 46.0, LINE, 2);
             }
         }
-        self.pill(game.state, status, RIGHT, y + 6.0, 2);
-        self.text("Chi tiết", &self.fonts.small, TEXT, RIGHT - 60.0, y + 30.0, 60.0, LINE, 2);
+        self.pill(game.state, status, RIGHT - 20.0, y + (GAME_ROW - 22.0) / 2.0, 2);
+        self.text(ICON_OPEN, &self.fonts.tiny_icon, SOFT, RIGHT - 12.0, y, 12.0, GAME_ROW, 1);
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -897,7 +899,7 @@ impl Pen<'_> {
             };
             self.button(Item::Pin(index), text, label, pinned, LEFT, y + 78.0, if pinned { 100.0 } else { 76.0 });
         }
-        self.text(if opened { "Thu gọn" } else { "Chi tiết" }, &self.fonts.small, TEXT, RIGHT - 60.0, y + 78.0, 60.0, 28.0, 2);
+        self.text(if opened { ICON_CLOSE } else { ICON_OPEN }, &self.fonts.tiny_icon, SOFT, RIGHT - 12.0, y + 78.0, 12.0, 28.0, 1);
     }
 
     fn body(&mut self, game: &Game, tab: Tab, details: &Loaded<Details>, top: f32) {

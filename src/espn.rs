@@ -387,9 +387,9 @@ mod tests {
         let local = LocalTime { year: 2026, month: 12, day: 23, hour: 7, minute: 0 };
         assert_eq!(game.display_status(local, LocalTime { hour: 5, ..local }), "07:00");
         assert_eq!(game.display_status(local, LocalTime { day: 22, ..local }), "23/12 07:00");
-        let midnight = LocalTime { hour: 0, ..local }; // a real tip-off time, but "00:00" looks like none
-        assert_eq!(game.display_status(midnight, midnight), "Nửa đêm");
-        assert_eq!(game.display_status(midnight, LocalTime { day: 22, ..local }), "23/12 nửa đêm");
+        let midnight = LocalTime { hour: 0, ..local }; // noon in New York
+        assert_eq!(game.display_status(midnight, midnight), "00:00");
+        assert_eq!(game.display_status(midnight, LocalTime { day: 22, ..local }), "23/12 00:00");
         assert_eq!(game.describe("07:00"), "Raptors, Wizards, sắp diễn ra, 07:00");
         assert_eq!(games()[1].describe("Q2 8:33"), "Pacers 29, Lakers 37, đang diễn ra, Q2 8:33");
         let unknown = edited(3, |g| g["competitions"][0]["timeValid"] = json!(false));

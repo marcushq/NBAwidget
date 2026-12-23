@@ -107,13 +107,11 @@ impl Game {
         } else if !self.start_known {
             "Chưa có giờ".into()
         } else {
-            // "00:00" looks like a missing time, but games at noon in New York do start at midnight in Vietnam.
-            let midnight = (local.hour, local.minute) == (0, 0);
-            let time = if midnight { "Nửa đêm".into() } else { format!("{:02}:{:02}", local.hour, local.minute) };
+            let time = format!("{:02}:{:02}", local.hour, local.minute);
             if (local.year, local.month, local.day) == (shown.year, shown.month, shown.day) {
                 time
             } else {
-                format!("{:02}/{:02} {}", local.day, local.month, if midnight { "nửa đêm" } else { &time })
+                format!("{:02}/{:02} {time}", local.day, local.month)
             }
         }
     }
