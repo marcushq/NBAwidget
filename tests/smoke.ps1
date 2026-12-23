@@ -268,10 +268,10 @@ try {
   Start-Sleep 2
   $list = Rect (Find $games)
   Shot 'states'
-  ClickPanel 100 316 # the game that has not started
+  ClickPanel 100 346 # the game that has not started
   Start-Sleep 1
   Shot 'upcoming'
-  ClickPanel 100 316
+  ClickPanel 100 346
   Start-Sleep 1
   function Light { # beside the home score of the followed team's game, inside its light
     $r = Rect (Find $games); $dot = [System.Drawing.Bitmap]::new(1, 1)
@@ -293,7 +293,7 @@ try {
   'OK: a new score lights up and fades'
 
   # The finished game is the last row.
-  ClickPanel 100 388
+  ClickPanel 100 438
   Start-Sleep 1
   Keys 'p'
   WaitFor 'P shows the game on the taskbar' { (Title $widget) -like 'PHI 96 - 107 CHA*' }

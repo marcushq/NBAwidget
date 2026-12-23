@@ -44,8 +44,10 @@ const HEADING: f32 = 28.0;
 const ROW: f32 = 40.0;
 /// A game with the full nicknames: that of a followed team, or one that is open.
 const LARGE: f32 = 116.0;
-/// The part of a row with the teams; the status follows.
-const ROW_TEAMS: f32 = 212.0;
+/// Any other game.
+const GAME_ROW: f32 = 60.0;
+/// Right edge of the scores in it.
+const SCORES: f32 = 240.0;
 const TABS: f32 = 40.0;
 const MESSAGE: f32 = 48.0;
 const STAT_ROW: f32 = 24.0;
@@ -521,7 +523,7 @@ fn blocks<'a>(page: &Page<'a>, offline: bool) -> Vec<Block<'a>> {
     let game = |index: Option<usize>, game: &'a Game| {
         let opened = index.is_some() && *opened == Some(&*game.id);
         let large = opened || index.is_none() || index == *followed;
-        let height = if large { LARGE } else { ROW } + if opened { TABS + body_height(game, *tab, details) } else { 0.0 };
+        let height = if large { LARGE } else { GAME_ROW } + if opened { TABS + body_height(game, *tab, details) } else { 0.0 };
         (Kind::Game { game, index, large, opened }, height)
     };
     if followed.is_some() || next.is_some() {
@@ -838,34 +840,26 @@ impl Pen<'_> {
         [(away, home), (home, away)].map(|(leads, behind)| (leads, if behind { SOFT } else { TEXT }))
     }
 
+    /// One line per team, the status beside them.
     fn row(&mut self, game: &Game, y: f32, status: &str, flash: [u8; 2], slate: &Slate) {
+        const LINE: f32 = 26.0;
         let strength = self.strength(game);
         for (index, team) in [&game.away, &game.home].into_iter().enumerate() {
-            let ((strong, color), home) = (strength[index], index == 1);
-            // Mirrored around the middle of the scores.
-            let place = |x: f32, width: f32| if home { LEFT + ROW_TEAMS - x - width } else { LEFT + x };
-            self.team_logo(team, place(-3.0, logo::WIDTH), y + 8.0, slate);
+            let (strong, color) = strength[index];
+            let y = y + (GAME_ROW - 2.0 * LINE) / 2.0 + index as f32 * LINE;
+            self.team_logo(team, LEFT - 3.0, y + (LINE - logo::HEIGHT) / 2.0, slate);
             let font = if strong { &self.fonts.medium } else { &self.fonts.regular };
-            self.text(&team.abbreviation, font, color, place(27.0, 40.0), y, 40.0, ROW, if home { 2 } else { 0 });
-            let align = if home { 0 } else { 2 };
+            self.text(team.nickname(), font, color, LEFT + 32.0, y, SCORES - LEFT - 80.0, LINE, 0);
             if let Some(score) = team.score {
-                self.light(flash[index], place(67.0, 36.0), y + 8.0, 36.0, 24.0);
+                self.light(flash[index], SCORES - 34.0, y + 1.0, 40.0, LINE - 2.0);
                 let font = if strong { &self.fonts.strong_score } else { &self.fonts.score };
-                self.text(&score.to_string(), font, color, place(69.0, 32.0), y, 32.0, ROW, align);
+                self.text(&score.to_string(), font, color, SCORES - 40.0, y, 40.0, LINE, 2);
             } else {
-                self.text(&team.record, &self.fonts.small, SOFT, place(59.0, 42.0), y, 42.0, ROW, align);
+                self.text(&team.record, &self.fonts.small, SOFT, SCORES - 46.0, y, 46.0, LINE, 2);
             }
         }
-        if game.has_score() {
-            self.text("–", &self.fonts.small, SOFT, LEFT + ROW_TEAMS / 2.0 - 6.0, y, 12.0, ROW, 1);
-        }
-        // A long status, such as "Kết thúc 2OT", needs the room of the link; the whole row opens the game anyway.
-        let link = self.width("Chi tiết", &self.fonts.small) + 6.0;
-        let fits = self.pill_width(game.state, status) <= RIGHT - link - LEFT - ROW_TEAMS - 2.0;
-        if fits {
-            self.text("Chi tiết", &self.fonts.small, TEXT, RIGHT - 60.0, y, 60.0, ROW, 2);
-        }
-        self.pill(game.state, status, if fits { RIGHT - link } else { RIGHT }, y + 9.0, 2);
+        self.pill(game.state, status, RIGHT, y + 6.0, 2);
+        self.text("Chi tiết", &self.fonts.small, TEXT, RIGHT - 60.0, y + 30.0, 60.0, LINE, 2);
     }
 
     #[allow(clippy::too_many_arguments)]
