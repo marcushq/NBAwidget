@@ -97,7 +97,7 @@ impl Fonts {
             let icons = family(&["Segoe Fluent Icons", "Segoe MDL2 Assets"]);
             let (regular, small, semibold) = (font(text, 13.0), font(text, 12.0), font(strong, 13.0)); // as large as Segoe UI at 14
             let (score, strong_score) = (font(text, 16.0), font(strong, 16.0));
-            let display = font(strong, 30.0);
+            let display = font(strong, 27.0);
             let (widget, strong_widget) = (font(text, 13.0), font(strong, 13.0));
             let (icon, small_icon, tiny_icon) = (font(icons, 16.0), font(icons, 12.0), font(icons, 10.0));
             for family in [text, strong, icons] {
