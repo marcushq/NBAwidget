@@ -52,6 +52,8 @@ const TABS: f32 = 40.0;
 const MESSAGE: f32 = 48.0;
 const STAT_ROW: f32 = 24.0;
 const PLAY: f32 = 40.0;
+/// A statistic of both teams.
+const COMPARISON: f32 = 36.0;
 const TILE_COLUMNS: usize = 6;
 const TILE: (f32, f32) = (INNER / TILE_COLUMNS as f32, 52.0);
 const SETTINGS_TOP: f32 = 52.0;
@@ -100,6 +102,7 @@ pub enum Item {
 #[derive(Clone, Copy, PartialEq)]
 pub enum Tab {
     Summary,
+    Stats,
     BoxScore,
     Plays,
 }
@@ -558,6 +561,9 @@ fn body_height(game: &Game, tab: Tab, details: &Loaded<Details>) -> f32 {
             let periods = if has_periods(game) { 92.0 } else { 0.0 };
             periods + if has_leaders(game) { 112.0 } else { 0.0 }
         }
+        (Tab::Stats, Loaded::Ready(details)) if !details.stats.is_empty() => {
+            STAT_ROW + details.stats.len() as f32 * COMPARISON + 8.0
+        }
         (Tab::BoxScore, Loaded::Ready(details)) => {
             let tables = [&details.away, &details.home].map(|players| if players.is_empty() { 0 } else { players.len() + 1 });
             tables.iter().sum::<usize>() as f32 * STAT_ROW + if tables[0] > 0 { 16.0 } else { 0.0 }
@@ -790,10 +796,11 @@ impl Pen<'_> {
                     self.row(game, y, &status, flash(game), content.slate);
                 }
                 if *opened {
-                    let width = (RIGHT - LEFT) / 3.0;
+                    let width = (RIGHT - LEFT) / 4.0;
                     self.line(y + LARGE);
                     for (index, (tab_item, name)) in
-                        [(Tab::Summary, "Tóm tắt"), (Tab::BoxScore, "Box score"), (Tab::Plays, "Diễn biến")].into_iter().enumerate()
+                        [(Tab::Summary, "Tóm tắt"), (Tab::Stats, "Thống kê"), (Tab::BoxScore, "Box score"), (Tab::Plays, "Diễn biến")]
+                            .into_iter().enumerate()
                     {
                         self.tab(Item::Tab(tab_item), name, LEFT + index as f32 * width, y + LARGE + 2.0, width, true, *tab == tab_item);
                     }
@@ -919,6 +926,10 @@ impl Pen<'_> {
             }
             (_, Loaded::Loading) => "Đang tải…",
             (_, Loaded::Failed) => "Chưa tải được. Bấm tab để thử lại.",
+            (Tab::Stats, Loaded::Ready(details)) if !details.stats.is_empty() => {
+                self.comparison(game, details, top);
+                return;
+            }
             (Tab::BoxScore, Loaded::Ready(details)) if !details.away.is_empty() || !details.home.is_empty() => {
                 let mut y = top;
                 for (team, players) in [(&game.away, &details.away), (&game.home, &details.home)] {
@@ -996,6 +1007,31 @@ impl Pen<'_> {
                 };
                 self.text(player, small, TEXT, name_x, y, name, 24.0, align);
                 self.text(&leader.value, &self.fonts.medium, TEXT, value_x, y, VALUE, 24.0, 1);
+            }
+        }
+    }
+
+    fn comparison(&self, game: &Game, details: &Details, top: f32) {
+        let small = &self.fonts.small;
+        let title = if game.state == State::Scheduled { "Trung bình mùa này" } else { "Trong trận này" };
+        self.text(&game.away.abbreviation, small, SOFT, LEFT, top, 60.0, STAT_ROW, 0);
+        self.text(title, small, SOFT, LEFT, top, RIGHT - LEFT, STAT_ROW, 1);
+        self.text(&game.home.abbreviation, small, SOFT, RIGHT - 60.0, top, 60.0, STAT_ROW, 2);
+        for (index, stat) in details.stats.iter().enumerate() {
+            let y = top + STAT_ROW + index as f32 * COMPARISON;
+            if y + COMPARISON < self.page.0 || y > self.page.1 {
+                continue;
+            }
+            self.text(stat.label, small, SOFT, LEFT, y, RIGHT - LEFT, 24.0, 1);
+            // Two parts of one line, as long as the teams' values.
+            let (gap, whole) = (4.0, RIGHT - LEFT);
+            let away = ((whole - gap) * stat.share).clamp(3.0, whole - gap - 3.0);
+            let bar = |better| if better { TEXT } else { FAINT };
+            self.fill(LEFT, y + 26.0, away, 3.0, 1.5, bar(stat.away_better));
+            self.fill(LEFT + away + gap, y + 26.0, whole - gap - away, 3.0, 1.5, bar(stat.home_better));
+            for (value, better, align) in [(&stat.away, stat.away_better, 0), (&stat.home, stat.home_better, 2)] {
+                let (font, color) = if better { (&self.fonts.medium, TEXT) } else { (&self.fonts.regular, SOFT) };
+                self.text(value, font, color, LEFT, y, RIGHT - LEFT, 24.0, align);
             }
         }
     }

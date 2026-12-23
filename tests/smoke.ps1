@@ -112,10 +112,13 @@ try {
     ClickPanel 60 96 # the first game: below the bar at the top and a heading
     Start-Sleep 1
     Shot 'details'
-    ClickPanel 190 212
+    ClickPanel 148 212
     Start-Sleep 4
+    Shot 'teamstats'
+    ClickPanel 232 212
+    Start-Sleep 1
     Shot 'boxscore'
-    ClickPanel 302 212
+    ClickPanel 316 212
     Start-Sleep 1
     Shot 'plays'
     AssertSamePlace 'open game'
@@ -145,6 +148,11 @@ try {
   "Title:   $(Title $games)"
   Start-Sleep 1
   Shot 'later'
+  ClickPanel 60 96
+  Start-Sleep 1
+  ClickPanel 148 212
+  Start-Sleep 3
+  Shot 'pregame'
   ClickControl 118 24
   WaitFor 'standings load' { (Title $games) -eq 'Bảng xếp hạng NBA, miền Đông, 15 đội' }
   ClickPanel 150 24
@@ -303,7 +311,7 @@ try {
   Start-Sleep 1
   if ((Title $widget) -notlike 'PHI *') { throw 'The chosen game did not stay' }
   'OK: the chosen game stays'
-  Keys '{TAB}{TAB}{TAB}'
+  Keys '{TAB}{TAB}{TAB}{TAB}'
   WaitFor 'the tabs can be reached with the keyboard' { (Title $games) -like '*: Box score' }
   Keys '{ENTER}'
   Start-Sleep 4

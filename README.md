@@ -8,7 +8,7 @@ Tải `NbaWidget-win-x64` từ lần chạy mới nhất trong tab **Actions**, 
 File chưa ký số nên SmartScreen có thể cảnh báo.
 
 - Taskbar hiện trận của đội bạn theo dõi; hôm đó đội không đá thì hiện trận đang diễn ra. Lăn chuột trên widget để chọn trận khác.
-- Bấm trái (widget hoặc icon khay): mở bảng, chia ba nhóm Đang diễn ra, Sắp diễn ra, Kết thúc. Bấm một trận để xem Tóm tắt, Box score, Diễn biến; nút "Theo dõi" giữ trận đó trên taskbar.
+- Bấm trái (widget hoặc icon khay): mở bảng, chia ba nhóm Đang diễn ra, Sắp diễn ra, Kết thúc. Bấm một trận để xem Tóm tắt, Thống kê hai đội, Box score, Diễn biến; nút "Theo dõi" giữ trận đó trên taskbar.
 - Mọi giờ và ngày đều theo múi giờ của máy.
 - Tab Xếp hạng: hai miền, chia nhóm playoffs, play-in và ngoài playoffs.
 - Bàn phím: ← → đổi ngày hoặc miền, Ctrl+Tab đổi trang, Tab và ↑ ↓ di chuyển, Enter hoặc Space chọn, P theo dõi trận, Esc đóng.
