@@ -23,8 +23,8 @@ pub const CLASS: &str = "NbaWidget.Games";
 const WIDTH: f32 = 380.0;
 const PADDING: f32 = 8.0;
 const INNER: f32 = WIDTH - 2.0 * PADDING;
-const CARD: f32 = 52.0;
-const LARGE_CARD: f32 = 112.0;
+const CARD: f32 = 60.0;
+const LARGE_CARD: f32 = 116.0;
 const CARD_GAP: f32 = 4.0;
 /// The parts of an opened card.
 const PERIODS: f32 = 76.0;
@@ -491,7 +491,7 @@ impl GamesWindow {
 
 /// The pin, followed by the arrow that says the card can be opened.
 fn pin_place(card: &Card, top: f32) -> (f32, f32) {
-    if card.large { (PADDING + INNER / 2.0 - 24.0, top + 78.0) } else { (PADDING + INNER - 8.0 - 48.0, top + 26.0) }
+    if card.large { (PADDING + INNER / 2.0 - 24.0, top + 78.0) } else { (PADDING + INNER - 8.0 - 48.0, top + 32.0) }
 }
 
 /// Where a game's card goes on the page.
@@ -517,6 +517,14 @@ fn lay_out(games: &[Game], featured: Option<usize>, opened: Option<&str>) -> Vec
         top += height + CARD_GAP;
         card
     }).collect()
+}
+
+fn live_leader(game: &Game) -> Option<&Team> {
+    match (game.state, game.away_leads(), game.home_leads()) {
+        (State::Live, true, _) => Some(&game.away),
+        (State::Live, _, true) => Some(&game.home),
+        _ => None,
+    }
 }
 
 fn has_periods(game: &Game) -> bool {
@@ -676,6 +684,12 @@ impl<'a> Pen<'a> {
         let hover = matches!(self.selected, Some(Item::Game(i) | Item::Pin(i)) if i == card.index);
         self.card(PADDING, top, INNER, card.height, hover);
         if card.large {
+            self.team_glow(&game.away.colors, top, card.height, false);
+            self.team_glow(&game.home.colors, top, card.height, true);
+        } else if let Some(leader) = live_leader(game) {
+            self.team_glow(&leader.colors, top, card.height, false);
+        }
+        if card.large {
             self.large_game(game, top, flash, rotator);
         } else {
             self.small_game(game, top, flash, rotator);
@@ -720,18 +734,22 @@ impl<'a> Pen<'a> {
         });
     }
 
+    /// A tint of the team's color from one side, weak enough to keep the text readable.
+    fn team_glow(&self, colors: &[u32], y: f32, height: f32, from_right: bool) {
+        let Some(color) = color::visible(colors, self.dark) else { return };
+        let alpha = if self.dark { 0x5C00_0000 } else { 0x3800_0000 };
+        let area = self.area(PADDING, y, INNER, height);
+        self.canvas.glow_from_edge(area, 4.0 * self.s, area.Width * 0.48, alpha | color, from_right);
+    }
+
     /// In a live game, the leading team's color at its edge of the card.
     fn leader_strip(&self, game: &Game, large: bool, top: f32) {
-        let team = match (game.state, game.away_leads(), game.home_leads()) {
-            (State::Live, true, _) => &game.away,
-            (State::Live, _, true) => &game.home,
-            _ => return,
-        };
+        let Some(team) = live_leader(game) else { return };
         let Some(color) = color::visible(&team.colors, self.dark) else { return };
         let (x, y, height) = match (large, game.home_leads()) {
             (true, false) => (PADDING + 2.0, top + 14.0, 48.0),
             (true, true) => (PADDING + INNER - 5.0, top + 14.0, 48.0),
-            (false, home) => (PADDING + 2.0, top + if home { 30.0 } else { 6.0 }, 16.0),
+            (false, home) => (PADDING + 2.0, top + if home { 36.0 } else { 8.0 }, 16.0),
         };
         self.fill(x, y, 3.0, height, 1.5, 0xFF00_0000 | color);
     }
@@ -761,7 +779,7 @@ impl<'a> Pen<'a> {
         let tied = !game.away_leads() && !game.home_leads();
         let sides = [(&game.away, game.away_leads(), flash[0]), (&game.home, game.home_leads(), flash[1])];
         for (line, (team, leads, flash)) in sides.into_iter().enumerate() {
-            let y = top + 2.0 + line as f32 * 24.0;
+            let y = top + 4.0 + line as f32 * 28.0;
             let behind = !leads && !tied;
             self.team(team, leads, behind, left, y, 204.0, Some(rotator));
             if let Some(score) = team.score {
@@ -773,7 +791,7 @@ impl<'a> Pen<'a> {
                 self.text(&text, font, color, left + 200.0, y, 40.0, 24.0, 2);
             }
         }
-        self.status(game, PADDING + INNER - 12.0 - 96.0, top + 2.0, 96.0, 2);
+        self.status(game, PADDING + INNER - 12.0 - 96.0, top + 4.0, 96.0, 2);
     }
 
     fn large_game(&mut self, game: &Game, top: f32, flash: [u8; 2], rotator: &Rotator) {
@@ -786,7 +804,8 @@ impl<'a> Pen<'a> {
             let url = team.logo_url(self.dark);
             self.logos.load(url.as_deref(), self.s);
             if let Some(image) = self.logos.large(url.as_deref()) {
-                let x = if home { right - logo_width } else { left };
+                // The air around the logo reaches into the margin, so the logo lines up better with the name.
+                let x = if home { right - logo_width + 6.0 } else { left - 6.0 };
                 self.canvas.logo(image, x * self.s, (top + 14.0) * self.s, self.s * 2.0);
             }
             let color = if leads || tied { self.colors.text } else { self.colors.soft };
@@ -902,6 +921,9 @@ impl<'a> Pen<'a> {
                 y += HEADER;
             }
             let favorite = rotator.is_favorite(&row.team);
+            if let Some(colors) = teams::colors(&row.team.abbreviation).filter(|_| favorite) {
+                self.team_glow(colors, y, RANK, false);
+            }
             let color = if favorite { self.colors.accent } else { self.colors.soft };
             self.text(&(index + 1).to_string(), &self.fonts.small, color, left - 2.0, y, 18.0, RANK, 2);
             // Bold with a colored rank; there is no room for the star.

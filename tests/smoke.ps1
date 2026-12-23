@@ -99,7 +99,7 @@ try {
   "List:    $(Text $list)"
   if ($list.Bottom -gt $bar.Top -or $list.Top -lt 0 -or $list.Right -gt $screen.Width) { throw 'Games list is off screen or covers the taskbar' }
   # At 100% scale: 8 px of padding, 116 for the large game, 56 per other game, 88 for the controls.
-  $rows = [Math]::Floor(($list.Bottom - $list.Top - 156) / 56)
+  $rows = [Math]::Floor(($list.Bottom - $list.Top - 152) / 64)
   "Title:   $(Title $widget)"
   "Rows:    $rows"
   $playing = (Title $widget) -like '* ? *'
@@ -114,7 +114,7 @@ try {
     [void][W]::SetCursorPos($opened.Left + 60, $opened.Top + 30); Click ($opened.Left + 61) ($opened.Top + 30)
     Start-Sleep 1
     $before = Title $widget
-    if ($rows -gt 1) { Click ($list.Left + 330) ($list.Top + 162) } else { Click ($list.Left + 180) ($list.Top + 98) }
+    if ($rows -gt 1) { Click ($list.Left + 330) ($list.Top + 172) } else { Click ($list.Left + 180) ($list.Top + 98) }
     Start-Sleep 1
     Keys '{UP}{UP}{UP}' # to the first card, where the pinned game now is; the title describes it
     WaitFor 'the pin pins the game' { (Title $games) -like '*, đang ghim' }

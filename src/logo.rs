@@ -1,14 +1,16 @@
 //! Makes logos look equally large: a wide and a tall one get the same area, not the same box.
 
-/// The space reserved for a logo at 100% scale. Wider than tall because wide logos need it.
+/// The space reserved for a logo at 100% scale, with some air around it.
 pub const WIDTH: f32 = 30.0;
 pub const HEIGHT: f32 = 24.0;
 /// Side of a square logo; others get the same area as far as the space allows.
-const SIDE: f32 = 21.5;
+const SIDE: f32 = 17.5;
+/// The largest size. Wider than tall because wide logos need it.
+const LARGEST: (f32, f32) = (25.0, 20.0);
 
 /// Size to draw a logo whose visible part is `width` x `height`, at 100% scale.
 pub fn fit(width: f32, height: f32) -> (f32, f32) {
-    let factor = (SIDE / (width * height).sqrt()).min(WIDTH / width).min(HEIGHT / height);
+    let factor = (SIDE / (width * height).sqrt()).min(LARGEST.0 / width).min(LARGEST.1 / height);
     (width * factor, height * factor)
 }
 
@@ -40,8 +42,8 @@ mod tests {
             assert!((width / height - w / h).abs() < 0.01);
         }
         // The Pelicans' wings and the Rockets' R are too long for that and touch the edge instead.
-        assert_eq!(fit(460.0, 178.0).0, WIDTH);
-        assert_eq!(fit(347.0, 460.0).1, HEIGHT);
+        assert_eq!(fit(460.0, 178.0).0, LARGEST.0);
+        assert_eq!(fit(347.0, 460.0).1, LARGEST.1);
     }
 
     #[test]
