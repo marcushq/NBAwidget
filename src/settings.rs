@@ -14,11 +14,13 @@ pub struct Settings {
     pub favorite_teams: Vec<String>,
     pub side: Side,
     pub widget_visible: bool,
+    /// Only the teams and the score in the Mac's menu bar, where space is short.
+    pub compact: bool,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { favorite_teams: vec![], side: Side::Right, widget_visible: true }
+        Settings { favorite_teams: vec![], side: Side::Right, widget_visible: true, compact: false }
     }
 }
 
@@ -48,7 +50,7 @@ mod tests {
         let folder = std::env::temp_dir().join(format!("nbawidget-test-{}", std::process::id()));
         let path = folder.join("new").join("settings.json");
         assert_eq!(Settings::load(&path), Settings::default());
-        let settings = Settings { favorite_teams: vec!["LAL".into(), "GS".into()], side: Side::Left, widget_visible: false };
+        let settings = Settings { favorite_teams: vec!["LAL".into(), "GS".into()], side: Side::Left, widget_visible: false, compact: true };
         settings.save(&path).unwrap();
         settings.save(&path).unwrap();
         assert_eq!(Settings::load(&path), settings);

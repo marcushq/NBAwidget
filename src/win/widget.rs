@@ -1,12 +1,10 @@
 //! The line of text on the taskbar.
 
 use super::gfx::{rect, Canvas, Fonts};
-use super::logos::Logos;
+use crate::logos::Logos;
+use crate::panel::{glow, ACCENT};
 use super::util::{now, to_local};
 use nbacore::{game::Game, logo};
-
-/// Windows' own blue on dark backgrounds, whatever color the user has chosen there.
-pub const ACCENT: u32 = 0xFF60_CDFF;
 
 /// Everything that decides how the widget looks. It is only drawn again when this changes.
 #[derive(Clone, PartialEq)]
@@ -160,11 +158,6 @@ pub fn draw(look: &Look, fonts: &Fonts, logos: &Logos) -> Canvas {
         text(x, status_width, status, &fonts.widget, soft, 0);
     }
     canvas
-}
-
-/// The light behind a score that has just changed; weak enough to keep the number readable.
-pub fn glow(color: u32, level: u8) -> u32 {
-    color & 0x00FF_FFFF | (level as u32 * 110 / 100) << 24
 }
 
 fn blank(width: f32, look: &Look) -> Canvas {

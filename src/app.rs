@@ -1,67 +1,73 @@
-use super::games::{self, GamesWindow, Item, Loaded, Tab};
-use super::gfx::{self, Fonts};
-use super::logos::Logos;
-use super::tray::{self, Command, Tray};
-use super::util::*;
-use super::widget::{self, Content, Detail, Look};
-use super::worker::{self, Buttons, Day, DetailsResult, Job, Next, Scores, StandingsResult, WANTED_DAY};
-use super::taskbar;
+//! What the program knows and does, the same on every platform.
+
+use crate::logos::Logos;
+use crate::panel::{self, Item, Loaded, Panel, Tab};
+use crate::platform::gfx::Fonts;
+use crate::platform::shell::{Shell, ShellEvent};
+use crate::platform::util::*;
+use crate::platform::AUTOSTART_FAILED;
+use crate::worker::{Day, DetailsResult, Job, Next, Scores, StandingsResult, WANTED_DAY};
 use nbacore::days;
 use nbacore::details::Details;
 use nbacore::flash::Flashes;
 use nbacore::game::{Game, LocalTime, State};
-use nbacore::room;
-use nbacore::settings::{Settings, Side};
+use nbacore::settings::Settings;
 use nbacore::slate::Slate;
 use nbacore::standings::Standings;
 use nbacore::teams;
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 use std::path::PathBuf;
-use std::ptr::{null, null_mut};
 use std::sync::atomic::Ordering::Relaxed;
 use std::sync::mpsc::Sender;
 use std::time::{Duration, Instant};
-use windows_sys::Win32::Foundation::*;
-use windows_sys::Win32::System::Threading::CreateMutexW;
-use windows_sys::Win32::UI::Accessibility::{SetWinEventHook, HWINEVENTHOOK};
-use windows_sys::Win32::UI::Controls::WM_MOUSELEAVE;
-use windows_sys::Win32::UI::Input::KeyboardAndMouse::*;
-use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
-pub const WM_APP_SCORES: u32 = WM_APP + 1;
-pub const WM_APP_LOGO: u32 = WM_APP + 2;
-pub const WM_APP_TRAY: u32 = WM_APP + 3;
-pub const WM_APP_DAY: u32 = WM_APP + 4;
-pub const WM_APP_STANDINGS: u32 = WM_APP + 5;
-pub const WM_APP_BUTTONS: u32 = WM_APP + 6;
-pub const WM_APP_DETAILS: u32 = WM_APP + 7;
-pub const WM_APP_NEXT: u32 = WM_APP + 8;
-const CLASS: &str = "NbaWidget.Taskbar";
-const PLACE_TIMER: usize = 1;
-const GAMES_TIMER: usize = 2;
-const BUTTONS_TIMER: usize = 3;
-const FLASH_TIMER: usize = 4;
-const FLASH_MS: u32 = 50;
-/// Between the steps of an animation in the games window.
-const GAMES_MS: u32 = 15;
-/// Opening or closing an app moves the taskbar's buttons; look once their animation is over.
-const BUTTONS_MS: u32 = 600;
-/// Also look regularly, for changes that move the focus nowhere.
-const BUTTONS_AGE: Duration = Duration::from_secs(30);
 const STANDINGS_AGE: Duration = Duration::from_secs(5 * 60);
 /// The box score of a live game is a large download.
 const DETAILS_AGE: Duration = Duration::from_secs(30);
 const NEXT_AGE: Duration = Duration::from_secs(30 * 60);
 
-enum Event {
-    PlaceTimer,
-    GamesTimer,
-    ButtonsTimer,
-    FlashTimer,
-    Buttons(Buttons),
-    ForegroundChanged,
-    ExplorerStarted,
+#[derive(Clone, Copy, PartialEq)]
+pub enum Timer {
+    /// While a new score is lit up.
+    Flash,
+    /// While cards in the panel grow or shrink.
+    Panel,
+}
+
+impl Timer {
+    pub fn milliseconds(self) -> u32 {
+        if self == Timer::Flash { 50 } else { 15 }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub enum Command {
+    Games = 1,
+    Refresh,
+    #[cfg(windows)]
+    ToggleWidget,
+    Settings,
+    Exit,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub enum Key {
+    Escape,
+    Enter,
+    P,
+    Tab,
+    Left,
+    Right,
+    Up,
+    Down,
+}
+
+pub enum Event {
+    /// Something that only concerns the place where the scores are shown.
+    #[cfg_attr(target_os = "macos", allow(dead_code))]
+    Shell(ShellEvent),
+    Timer(Timer),
     Resumed,
     Scores(Scores),
     Day(Day),
@@ -69,14 +75,32 @@ enum Event {
     Details(DetailsResult),
     Next(Next),
     Logo(String),
+    #[cfg(windows)]
     Step(isize),
     Command(Command),
-    GamesClosedByClickAway(HWND),
-    GamesPointer(Option<(i32, i32)>),
-    GamesClick(i32, i32),
-    GamesScroll(f32),
-    GamesKey { key: VIRTUAL_KEY, shift: bool, control: bool },
-    WidgetHover(bool),
+    /// The panel with this id has lost the focus.
+    ClickAway(isize),
+    Pointer(Option<(i32, i32)>),
+    Click(i32, i32),
+    Scroll(f32),
+    Key { key: Key, shift: bool, control: bool },
+}
+
+/// What the taskbar or menu bar shows.
+pub struct Widget<'a> {
+    pub game: Option<&'a Game>,
+    /// Instead of a game.
+    pub message: &'static str,
+    /// The scores are old.
+    pub stale: bool,
+    /// How brightly the away and home score are lit up, from 0 to 100.
+    #[cfg_attr(target_os = "macos", allow(dead_code))]
+    pub flash: [u8; 2],
+    pub settings: &'a Settings,
+    #[cfg_attr(target_os = "macos", allow(dead_code))]
+    pub fonts: &'a Fonts,
+    #[cfg_attr(target_os = "macos", allow(dead_code))]
+    pub logos: &'a mut Logos,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -94,24 +118,18 @@ struct OtherDay {
     error: bool,
 }
 
-struct App {
-    window: HWND,
+pub struct App {
+    shell: Shell,
     settings: Settings,
     settings_path: PathBuf,
     slate: Slate,
     jobs: Sender<Job>,
     logos: Logos,
     fonts: Fonts,
-    tray: Tray,
     loaded: bool,
     updated: String,
     error: Option<String>,
-    dark: bool,
-    look: Option<Look>,
-    width: i32,
-    /// Right edge in physical pixels; None while hidden.
-    right_edge: Option<i32>,
-    games: Option<GamesWindow>,
+    games: Option<Panel>,
     /// The current NBA day and the days that have games.
     today: Option<u32>,
     calendar: Vec<u32>,
@@ -132,22 +150,16 @@ struct App {
     standings_updated: String,
     standings_requested: Option<Instant>,
     closed_by_click_away: Option<Instant>,
-    hover: bool,
-    /// Edges of the taskbar's buttons, and when and for which taskbar they were asked for.
-    buttons: Buttons,
-    buttons_requested: Option<(Instant, i32)>,
 }
 
 thread_local! {
     static APP: RefCell<Option<App>> = const { RefCell::new(None) };
     static EVENTS: RefCell<VecDeque<Event>> = const { RefCell::new(VecDeque::new()) };
     static BUSY: Cell<bool> = const { Cell::new(false) };
-    static WIDGET_VISIBLE: Cell<bool> = const { Cell::new(true) };
-    static EXPLORER_STARTED: Cell<u32> = const { Cell::new(0) };
 }
 
-/// Handles an event now, or after the current one: Windows often calls back in the middle of our own calls.
-fn dispatch(event: Event) {
+/// Handles an event now, or after the current one: the system often calls back in the middle of our own calls.
+pub fn dispatch(event: Event) {
     EVENTS.with_borrow_mut(|events| events.push_back(event));
     if BUSY.replace(true) {
         return;
@@ -156,54 +168,32 @@ fn dispatch(event: Event) {
         APP.with_borrow_mut(|app| {
             if let Some(app) = app {
                 app.handle(event);
-                WIDGET_VISIBLE.set(app.settings.widget_visible);
             }
         });
     }
     BUSY.set(false);
 }
 
-pub fn run() {
-    unsafe {
-        CreateMutexW(null(), 1, wide(r"Local\NbaWidget.SingleInstance").as_ptr());
-        if GetLastError() == ERROR_ALREADY_EXISTS {
-            return;
-        }
-        gfx::start();
-        register_class(CLASS, Some(widget_procedure), null_mut());
-        register_class(games::CLASS, Some(games_procedure), null_mut());
-        allow_dark_menus();
-        EXPLORER_STARTED.set(RegisterWindowMessageW(wide("TaskbarCreated").as_ptr()));
+/// Hands the program over to `dispatch`, or ends it.
+pub fn set(app: Option<App>) {
+    APP.set(app);
+}
 
-        let window = CreateWindowExW(WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
-            wide(CLASS).as_ptr(), wide("NBA Widget").as_ptr(), WS_POPUP, 0, 0, 0, 0, null_mut(), null_mut(), instance(), null());
-        if window.is_null() {
-            return;
-        }
-        let folder = |variable: &str| PathBuf::from(std::env::var_os(variable).unwrap_or_default()).join("NbaWidget");
-        let settings_path = folder("APPDATA").join("settings.json");
-        let settings = Settings::load(&settings_path);
-        WIDGET_VISIBLE.set(settings.widget_visible);
+impl App {
+    pub fn new(shell: Shell, settings: Settings, settings_path: PathBuf, logo_folder: PathBuf, jobs: Sender<Job>) -> App {
         let mut slate = Slate::default();
         slate.follow(&settings.favorite_teams);
-        autostart::refresh_path();
-        let jobs = worker::start(window);
-        APP.set(Some(App {
-            window,
+        App {
+            fonts: Fonts::new(shell.scale()),
+            shell,
             settings,
             settings_path,
             slate,
-            logos: Logos::new(folder("LOCALAPPDATA").join("logos"), jobs.clone()),
+            logos: Logos::new(logo_folder, jobs.clone()),
             jobs,
-            fonts: Fonts::new(taskbar::scale()),
-            tray: Tray::new(window),
             loaded: false,
             updated: String::new(),
             error: None,
-            dark: system_is_dark(),
-            look: None,
-            width: 0,
-            right_edge: None,
             games: None,
             today: None,
             calendar: vec![],
@@ -221,67 +211,32 @@ pub fn run() {
             standings_updated: String::new(),
             standings_requested: None,
             closed_by_click_away: None,
-            hover: false,
-            buttons: vec![],
-            buttons_requested: None,
-        }));
-
-        // Clicking the taskbar raises it above the widget; react at once instead of waiting for the timer.
-        SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, null_mut(), Some(foreground_changed), 0, 0,
-            WINEVENT_OUTOFCONTEXT);
-        SetTimer(window, PLACE_TIMER, 1_000, None);
-        dispatch(Event::PlaceTimer);
-
-        let mut message = std::mem::zeroed();
-        while GetMessageW(&mut message, null_mut(), 0, 0) > 0 {
-            TranslateMessage(&message);
-            DispatchMessageW(&message);
         }
-        APP.set(None); // removes the tray icon
     }
-}
 
-impl App {
     fn handle(&mut self, event: Event) {
         match event {
-            Event::PlaceTimer => {
-                self.place();
-                self.match_taskbar();
-            }
-            Event::ForegroundChanged => {
-                unsafe { SetTimer(self.window, BUTTONS_TIMER, BUTTONS_MS, None) };
-                self.place();
-            }
-            Event::ButtonsTimer => {
-                unsafe { KillTimer(self.window, BUTTONS_TIMER) };
-                self.buttons_requested = None;
-                self.place();
-            }
-            Event::FlashTimer => {
-                if !self.flashes.active(Instant::now()) {
-                    unsafe { KillTimer(self.window, FLASH_TIMER) };
-                }
-                self.render();
-            }
-            Event::Buttons(buttons) => {
-                if self.buttons != buttons {
-                    self.buttons = buttons;
+            Event::Shell(event) => {
+                if self.shell.handle(event, &self.jobs) {
                     self.place();
                 }
             }
-            Event::GamesTimer => {
+            Event::Timer(Timer::Flash) => {
+                if !self.flashes.active(Instant::now()) {
+                    self.shell.stop_timer(Timer::Flash);
+                }
+                self.render();
+            }
+            Event::Timer(Timer::Panel) => {
                 self.draw_games();
-                if !self.games.as_ref().is_some_and(GamesWindow::animating) {
-                    unsafe { KillTimer(self.window, GAMES_TIMER) };
+                if !self.games.as_ref().is_some_and(Panel::animating) {
+                    self.shell.stop_timer(Timer::Panel);
                 }
             }
+            #[cfg(windows)]
             Event::Step(step) => {
                 self.slate.step(step);
                 self.render();
-            }
-            Event::ExplorerStarted => {
-                self.tray.add();
-                self.place();
             }
             Event::Resumed => self.request(Job::Refresh),
             Event::Scores(scores) => {
@@ -289,7 +244,7 @@ impl App {
                     Ok(board) => {
                         self.flashes.update(self.slate.games(), &board.games, Instant::now());
                         if self.flashes.active(Instant::now()) {
-                            unsafe { SetTimer(self.window, FLASH_TIMER, FLASH_MS, None) };
+                            self.shell.start_timer(Timer::Flash);
                         }
                         self.slate.update(board.games);
                         self.today = board.day;
@@ -364,37 +319,37 @@ impl App {
                 self.render();
             }
             Event::Command(command) => self.command(command),
-            Event::GamesClosedByClickAway(window) => {
-                if self.games.as_ref().is_some_and(|g| g.window == window) {
+            Event::ClickAway(id) => {
+                if self.games.as_ref().is_some_and(|g| g.id() == id) {
                     self.closed_by_click_away = Some(Instant::now());
                     self.close_games();
                 }
             }
-            Event::GamesPointer(at) => {
+            Event::Pointer(at) => {
                 let Some(games) = &mut self.games else { return };
                 if games.point_at(at) {
                     self.draw_games();
                 }
             }
-            Event::GamesClick(x, y) => {
+            Event::Click(x, y) => {
                 let item = self.games.as_ref().and_then(|g| g.item_at(x, y));
                 self.activate(item);
             }
-            Event::GamesScroll(amount) => {
+            Event::Scroll(amount) => {
                 if let Some(games) = &mut self.games {
                     games.scroll_by(amount);
                     self.draw_games();
                 }
             }
-            Event::GamesKey { key, shift, control } => {
+            Event::Key { key, shift, control } => {
                 let Some(games) = &mut self.games else { return };
                 match key {
-                    VK_ESCAPE => self.close_games(),
-                    VK_RETURN | VK_SPACE => {
+                    Key::Escape => self.close_games(),
+                    Key::Enter => {
                         let item = games.selected;
                         self.activate(item);
                     }
-                    VK_P => {
+                    Key::P => {
                         let index = match games.current() {
                             Some(Item::Game(index) | Item::Pin(index)) => Some(index),
                             _ => self.listed_games().iter().position(|game| Some(&game.id) == self.opened.as_ref()),
@@ -403,8 +358,8 @@ impl App {
                             self.activate(index.map(Item::Pin));
                         }
                     }
-                    VK_LEFT | VK_RIGHT => {
-                        let right = key == VK_RIGHT;
+                    Key::Left | Key::Right => {
+                        let right = key == Key::Right;
                         match self.page {
                             Page::Games if matches!(games.selected, Some(Item::Tab(_))) => {
                                 games.select_next(if right { 1 } else { -1 });
@@ -418,25 +373,19 @@ impl App {
                             }
                         }
                     }
-                    VK_TAB if control => self.activate(Some(match self.page {
+                    Key::Tab if control => self.activate(Some(match self.page {
                         Page::Games => Item::StandingsTab,
                         Page::Standings { .. } => Item::Settings,
                         Page::Settings => Item::GamesTab,
                     })),
-                    VK_TAB => {
+                    Key::Tab => {
                         games.select_next(if shift { -1 } else { 1 });
                         self.draw_games();
                     }
                     _ => {
-                        games.select_vertically(if key == VK_UP { -1.0 } else { 1.0 });
+                        games.select_vertically(if key == Key::Up { -1.0 } else { 1.0 });
                         self.draw_games();
                     }
-                }
-            }
-            Event::WidgetHover(hover) => {
-                if self.hover != hover {
-                    self.hover = hover;
-                    self.place();
                 }
             }
         }
@@ -449,6 +398,7 @@ impl App {
                 self.request(Job::Refresh);
                 self.standings_requested = None;
             }
+            #[cfg(windows)]
             Command::ToggleWidget => {
                 let widget_visible = !self.settings.widget_visible;
                 self.apply(Settings { widget_visible, ..self.settings.clone() });
@@ -459,7 +409,7 @@ impl App {
                 }
                 self.activate(Some(Item::Settings));
             }
-            Command::Exit => unsafe { PostQuitMessage(0) },
+            Command::Exit => self.shell.quit(),
         }
     }
 
@@ -476,7 +426,7 @@ impl App {
         self.request_next();
         self.render();
         if let Err(error) = self.settings.save(&self.settings_path) {
-            message_box(null_mut(), &format!("Không lưu được cài đặt: {error}"));
+            message_box(&format!("Không lưu được cài đặt: {error}"));
         }
     }
 
@@ -491,58 +441,19 @@ impl App {
         }
     }
 
-    /// Puts the widget on top of the taskbar, drawing it only if something changed.
+    /// Shows the current game on the taskbar or menu bar.
     fn place(&mut self) {
-        let slot = if self.settings.widget_visible { taskbar::slot() } else { None };
-        let Some(slot) = slot else {
-            self.right_edge = None;
-            unsafe { ShowWindow(self.window, SW_HIDE) };
-            return;
-        };
-        self.set_scale(slot.scale);
-
-        let content = match self.slate.current() {
-            Some(game) => Content::of(game, self.dark, slot.scale, &mut self.logos),
-            None if self.loaded => Content::Message("NBA: không có trận"),
-            None if self.error.is_some() => Content::Message("NBA: mất kết nối"),
-            None => Content::Message("NBA…"),
-        };
-        let height = slot.bar.bottom - slot.bar.top;
-        if self.buttons_requested.is_none_or(|(at, right)| at.elapsed() > BUTTONS_AGE || right != slot.right) {
-            self.buttons_requested = Some((Instant::now(), slot.right));
-            self.request(Job::Buttons);
-        }
-        let at_left = self.settings.side == Side::Left;
-        // On a full taskbar covering something is unavoidable; stay where the user wants it.
-        let room = room::find(&self.buttons, slot.bar.left, slot.right, at_left, (Detail::MINIMUM * slot.scale) as i32);
-        let detail = room.map_or(Detail::ScoreOnly, |(from, to)| Detail::for_width((to - from) as f32 / slot.scale));
-        let (room_left, room_right) = room.unwrap_or((slot.bar.left, slot.right));
-        let flash = self.slate.current().map_or([0, 0], |game| flash_levels(&self.flashes, game));
-        let look = Look { flash, height, detail, scale: slot.scale, dark: self.dark, stale: self.error.is_some(), hover: self.hover, content };
-        let left = |width: i32| if at_left { room_left } else { room_right - width };
-        if self.look.as_ref() != Some(&look) {
-            let canvas = widget::draw(&look, &self.fonts, &self.logos);
-            self.width = canvas.width;
-            // Dimmed while the numbers may be out of date.
-            canvas.present(self.window, left(canvas.width), slot.bar.top, if look.stale { 128 } else { 255 });
-            unsafe { SetWindowTextW(self.window, wide(&look.content.title()).as_ptr()) };
-            self.look = Some(look);
-        }
-        let x = left(self.width);
-        self.right_edge = Some(x + self.width);
-        unsafe {
-            SetWindowPos(self.window, HWND_TOPMOST, x, slot.bar.top, self.width, height, SWP_NOACTIVATE | SWP_SHOWWINDOW);
-        }
-    }
-
-    fn match_taskbar(&mut self) {
-        let (Some(_), Some(slot)) = (self.right_edge, taskbar::slot()) else { return };
-        let dark = taskbar::looks_dark(&taskbar::window_rect(self.window), &slot.bar);
-        if dark.is_some_and(|dark| dark != self.dark) {
-            self.dark = !self.dark;
-            self.logos.clear(); // the other color's logos are no longer needed
-            self.render();
-        }
+        self.set_scale(self.shell.scale());
+        let game = self.slate.current();
+        self.shell.place(Widget {
+            game,
+            message: if self.loaded { "NBA: không có trận" } else if self.error.is_some() { "NBA: mất kết nối" } else { "NBA…" },
+            stale: self.error.is_some(),
+            flash: game.map_or([0, 0], |game| flash_levels(&self.flashes, game)),
+            settings: &self.settings,
+            fonts: &self.fonts,
+            logos: &mut self.logos,
+        }, &self.jobs);
     }
 
     fn toggle_games(&mut self) {
@@ -558,9 +469,8 @@ impl App {
     }
 
     fn open_games(&mut self) {
-        let scale = taskbar::scale();
-        self.set_scale(scale);
-        self.games = Some(GamesWindow::open(self.right_edge.unwrap_or(i32::MAX), scale));
+        self.set_scale(self.shell.scale());
+        self.games = Some(Panel::open(&self.shell));
         self.draw_games();
         if let Some(games) = &self.games {
             games.show();
@@ -594,16 +504,16 @@ impl App {
         let date = day.map_or(now().0, |day| to_local(days::evening(day)));
         let label = if day.is_some() { days::label(date.year, date.month, date.day) } else { String::new() };
         if self.page == Page::Settings {
-            page = games::Page::Settings {
+            page = panel::Page::Settings {
                 followed: &self.settings.favorite_teams,
-                on_left: self.settings.side == Side::Left,
+                switched: Shell::switched(&self.settings),
                 autostart: autostart::is_enabled(),
             };
             message = "";
             title = "Cài đặt NBA Widget".to_string();
         } else if let Page::Standings { west } = self.page {
             let rows = self.standings.as_ref().map_or(&[][..], |s| if west { &s.west } else { &s.east });
-            page = games::Page::Standings { rows, west };
+            page = panel::Page::Standings { rows, west };
             message = if self.standings_error { FAILED } else { LOADING };
             let name = if west { "Tây" } else { "Đông" };
             title = format!("Bảng xếp hạng NBA, miền {name}, {} đội", rows.len());
@@ -616,7 +526,7 @@ impl App {
             };
             let current = self.other_day.is_none();
             let followed = if current { self.slate.followed_game() } else { None };
-            page = games::Page::Games {
+            page = panel::Page::Games {
                 games: list,
                 followed,
                 next: self.next.as_ref().filter(|_| current && self.loaded && followed.is_none()),
@@ -641,7 +551,7 @@ impl App {
             _ => format!("Cập nhật {} · {}", self.updated, time_zone_name()),
         };
         let can_go = |step| day.is_some_and(|day| days::neighbor(&self.calendar, day, step).is_some());
-        let content = games::Content {
+        let content = panel::Content {
             page,
             message,
             title: &title,
@@ -717,13 +627,14 @@ impl App {
                 }
                 self.apply(settings);
             }
-            Some(Item::SideSwitch) => {
-                let side = if self.settings.side == Side::Left { Side::Right } else { Side::Left };
-                self.apply(Settings { side, ..self.settings.clone() });
+            Some(Item::WidgetSwitch) => {
+                let mut settings = self.settings.clone();
+                Shell::switch(&mut settings);
+                self.apply(settings);
             }
             Some(Item::AutostartSwitch) => {
                 if !autostart::set(!autostart::is_enabled()) {
-                    message_box(null_mut(), "Windows không cho đổi mục khởi động.");
+                    message_box(AUTOSTART_FAILED);
                 }
                 self.draw_games();
             }
@@ -802,8 +713,8 @@ impl App {
 
     /// Call before a change that makes cards grow or shrink.
     fn animate_games(&mut self) {
-        if self.games.as_mut().is_some_and(GamesWindow::animate) {
-            unsafe { SetTimer(self.window, GAMES_TIMER, GAMES_MS, None) };
+        if self.games.as_mut().is_some_and(Panel::animate) {
+            self.shell.start_timer(Timer::Panel);
         }
     }
 
@@ -857,7 +768,7 @@ impl App {
         if let Some(error) = &self.error {
             tip += &format!("\nLỗi: {error}");
         }
-        self.tray.set_tip(&tip);
+        self.shell.set_tip(&tip);
     }
 }
 
@@ -867,83 +778,3 @@ fn flash_levels(flashes: &Flashes, game: &Game) -> [u8; 2] {
     if levels == [0, 0] || animations_on() { levels } else { levels.map(|level| if level > 0 { 100 } else { 0 }) }
 }
 
-unsafe extern "system" fn foreground_changed(_: HWINEVENTHOOK, _: u32, _: HWND, _: i32, _: i32, _: u32, _: u32) {
-    dispatch(Event::ForegroundChanged);
-}
-
-fn open_menu(window: HWND) {
-    // Outside of dispatch, so scores keep updating while the menu is open.
-    if let Some(command) = tray::show_menu(window, WIDGET_VISIBLE.get()) {
-        dispatch(Event::Command(command));
-    }
-}
-
-/// Asks for one WM_MOUSELEAVE.
-fn track_leaving(window: HWND) {
-    let mut track = TRACKMOUSEEVENT {
-        cbSize: size_of::<TRACKMOUSEEVENT>() as u32, dwFlags: TME_LEAVE, hwndTrack: window, dwHoverTime: 0,
-    };
-    unsafe { TrackMouseEvent(&mut track) };
-}
-
-unsafe extern "system" fn widget_procedure(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
-    match message {
-        WM_TIMER => dispatch(match wparam {
-            PLACE_TIMER => Event::PlaceTimer,
-            BUTTONS_TIMER => Event::ButtonsTimer,
-            FLASH_TIMER => Event::FlashTimer,
-            _ => Event::GamesTimer,
-        }),
-        // SAFETY: only the worker sends these, each with a box it has given up.
-        WM_APP_SCORES => dispatch(Event::Scores(*unsafe { Box::from_raw(lparam as *mut Scores) })),
-        WM_APP_LOGO => dispatch(Event::Logo(*unsafe { Box::from_raw(lparam as *mut String) })),
-        WM_APP_DAY => dispatch(Event::Day(*unsafe { Box::from_raw(lparam as *mut Day) })),
-        WM_APP_STANDINGS => dispatch(Event::Standings(*unsafe { Box::from_raw(lparam as *mut StandingsResult) })),
-        WM_APP_DETAILS => dispatch(Event::Details(*unsafe { Box::from_raw(lparam as *mut DetailsResult) })),
-        WM_APP_NEXT => dispatch(Event::Next(*unsafe { Box::from_raw(lparam as *mut Next) })),
-        WM_APP_BUTTONS => dispatch(Event::Buttons(*unsafe { Box::from_raw(lparam as *mut Buttons) })),
-        WM_APP_TRAY => match lparam as u32 {
-            WM_LBUTTONUP => dispatch(Event::Command(Command::Games)),
-            WM_RBUTTONUP => open_menu(window),
-            _ => {}
-        },
-        WM_MOUSEACTIVATE => return MA_NOACTIVATE as LRESULT,
-        WM_LBUTTONUP => dispatch(Event::Command(Command::Games)),
-        WM_RBUTTONUP => open_menu(window),
-        WM_MOUSEMOVE => {
-            track_leaving(window);
-            dispatch(Event::WidgetHover(true));
-        }
-        WM_MOUSELEAVE => dispatch(Event::WidgetHover(false)),
-        WM_MOUSEWHEEL => dispatch(Event::Step(if (wparam >> 16) as i16 > 0 { -1 } else { 1 })),
-        WM_POWERBROADCAST if wparam as u32 == PBT_APMRESUMEAUTOMATIC => {
-            dispatch(Event::Resumed);
-            return 1;
-        }
-        _ if message != 0 && message == EXPLORER_STARTED.get() => dispatch(Event::ExplorerStarted),
-        _ => return unsafe { DefWindowProcW(window, message, wparam, lparam) },
-    }
-    0
-}
-
-unsafe extern "system" fn games_procedure(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
-    match message {
-        WM_ACTIVATE if wparam & 0xFFFF == WA_INACTIVE as usize => dispatch(Event::GamesClosedByClickAway(window)),
-        WM_MOUSEMOVE => {
-            track_leaving(window);
-            dispatch(Event::GamesPointer(Some(point(lparam))));
-        }
-        WM_MOUSELEAVE => dispatch(Event::GamesPointer(None)),
-        WM_LBUTTONUP => {
-            let (x, y) = point(lparam);
-            dispatch(Event::GamesClick(x, y));
-        }
-        WM_MOUSEWHEEL => dispatch(Event::GamesScroll((wparam >> 16) as i16 as f32 / -120.0 * 56.0)),
-        WM_KEYDOWN if matches!(wparam as u16, VK_ESCAPE | VK_RETURN | VK_SPACE | VK_UP | VK_DOWN | VK_LEFT | VK_RIGHT | VK_TAB | VK_P) => {
-            let down = |key: VIRTUAL_KEY| unsafe { GetKeyState(key as i32) } < 0;
-            dispatch(Event::GamesKey { key: wparam as u16, shift: down(VK_SHIFT), control: down(VK_CONTROL) });
-        }
-        _ => return unsafe { DefWindowProcW(window, message, wparam, lparam) },
-    }
-    0
-}

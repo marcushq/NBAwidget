@@ -1,29 +1,20 @@
-//! The panel with games, standings and settings, opened next to the taskbar and closed by clicking elsewhere.
+//! The panel with games, standings and settings, opened from the taskbar or menu bar and closed by clicking elsewhere.
 //! It always has the same size: only the page between the bars at its top and bottom scrolls or changes.
 
-use super::gfx::{rect, Canvas, Font, Fonts};
-use super::logos::Logos;
-use super::taskbar::primary_monitor;
-use super::util::{animations_on, instance, to_local, wide};
-use super::widget::{glow, ACCENT};
+use crate::logos::Logos;
+use crate::platform::gfx::{rect, Canvas, Font, Fonts, RectF};
+use crate::platform::panel_window::PanelWindow;
+use crate::platform::shell::Shell;
+use crate::platform::util::{animations_on, to_local};
+use crate::platform::{AUTOSTART_SWITCH, BAR, WIDGET_SWITCH};
 use nbacore::details::{Details, Player};
 use nbacore::game::{Game, LocalTime, State, Team};
 use nbacore::slate::Slate;
 use nbacore::standings::Row;
 use nbacore::{color, logo, teams};
-use std::ptr::{null, null_mut};
 use std::time::{Duration, Instant};
-use windows_sys::Win32::Foundation::{HWND, POINT, RECT};
-use windows_sys::Win32::Graphics::Dwm::DwmFlush;
-use windows_sys::Win32::Graphics::GdiPlus::RectF;
-use windows_sys::Win32::UI::Controls::*;
-use windows_sys::Win32::UI::WindowsAndMessaging::*;
-
-pub const CLASS: &str = "NbaWidget.Games";
 const WIDTH: f32 = 380.0;
 const HEIGHT: f32 = 560.0;
-/// Distance to the taskbar and the screen's edges.
-const GAP: f32 = 12.0;
 const PADDING: f32 = 8.0;
 const INNER: f32 = WIDTH - 2.0 * PADDING;
 /// Edges of the content of a card.
@@ -83,7 +74,7 @@ pub enum Item {
     Tab(Tab),
     /// Index into all teams.
     Team(usize),
-    SideSwitch,
+    WidgetSwitch,
     AutostartSwitch,
     Previous,
     Next,
@@ -127,7 +118,7 @@ pub enum Page<'a> {
         date: LocalTime,
     },
     Standings { rows: &'a [Row], west: bool },
-    Settings { followed: &'a [String], on_left: bool, autostart: bool },
+    Settings { followed: &'a [String], switched: bool, autostart: bool },
 }
 
 pub enum Loaded<T> {
@@ -170,9 +161,8 @@ struct Animation {
     from: Vec<(String, f32)>,
 }
 
-pub struct GamesWindow {
-    pub window: HWND,
-    anchor_right: i32,
+pub struct Panel {
+    window: PanelWindow,
     scale: f32,
     /// Under the mouse or chosen with the arrow keys.
     pub selected: Option<Item>,
@@ -191,7 +181,6 @@ pub struct GamesWindow {
     animation: Option<Animation>,
     /// Last seen on the screen.
     mouse: (i32, i32),
-    tooltip: HWND,
     tooltip_item: Option<Item>,
     title: String,
     /// What the title was made for. It is not updated with every score, which screen readers would read out.
@@ -199,65 +188,26 @@ pub struct GamesWindow {
     canvas: Option<Canvas>,
 }
 
-fn create_tooltip(owner: HWND) -> HWND {
-    unsafe {
-        let classes = INITCOMMONCONTROLSEX { dwSize: size_of::<INITCOMMONCONTROLSEX>() as u32, dwICC: ICC_BAR_CLASSES };
-        InitCommonControlsEx(&classes);
-        // Windows destroys it together with its owner.
-        let tooltip = CreateWindowExW(WS_EX_TOPMOST, TOOLTIPS_CLASSW, null(), WS_POPUP | TTS_NOPREFIX | TTS_ALWAYSTIP,
-            CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT, owner, null_mut(), instance(), null());
-        SetWindowTheme(tooltip, wide("DarkMode_Explorer").as_ptr(), null());
-        tooltip
-    }
-}
-
-impl GamesWindow {
-    /// `anchor_right`: right edge to line up with, in physical pixels.
-    pub fn open(anchor_right: i32, scale: f32) -> GamesWindow {
-        let window = unsafe {
-            CreateWindowExW(WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW, wide(CLASS).as_ptr(), null(), WS_POPUP,
-                0, 0, 0, 0, null_mut(), null_mut(), instance(), null())
-        };
-        GamesWindow {
-            window, anchor_right, scale, selected: None, last: None, hits: vec![], page_top: 0.0, page_height: 0.0, scroll: 0.0,
-            focus: false, reveal: false, heights: vec![], animation: None, mouse: (0, 0), tooltip: create_tooltip(window),
+impl Panel {
+    pub fn open(shell: &Shell) -> Panel {
+        Panel {
+            window: PanelWindow::open(shell), scale: shell.scale(), selected: None, last: None, hits: vec![], page_top: 0.0,
+            page_height: 0.0, scroll: 0.0, focus: false, reveal: false, heights: vec![], animation: None, mouse: (0, 0),
             tooltip_item: None, title: String::new(), title_of: (None, String::new()), canvas: None,
         }
     }
 
-    /// Slides in from the taskbar, unless animations are turned off in Windows.
+    /// Tells this panel from an earlier one.
+    pub fn id(&self) -> isize {
+        self.window.id()
+    }
+
     pub fn show(&self) {
-        let animate = animations_on();
-        let mut target = RECT { left: 0, top: 0, right: 0, bottom: 0 };
-        unsafe {
-            GetWindowRect(self.window, &mut target);
-            let from_top = primary_monitor().is_some_and(|m| m.rcWork.top > m.rcMonitor.top);
-            let distance = 24.0 * self.scale * if from_top { -1.0 } else { 1.0 };
-            let move_to = |offset: f32| {
-                SetWindowPos(self.window, null_mut(), target.left, target.top + offset as i32, 0, 0,
-                    SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
-            };
-            if animate {
-                move_to(distance);
-            }
-            ShowWindow(self.window, SW_SHOW);
-            SetForegroundWindow(self.window);
-            if animate {
-                let start = Instant::now();
-                loop {
-                    DwmFlush(); // waits for the next screen refresh, however fast the screen is
-                    let left = 1.0 - eased(start);
-                    move_to(distance * left);
-                    if left == 0.0 {
-                        break;
-                    }
-                }
-            }
-        }
+        self.window.show();
     }
 
     pub fn close(self) {
-        unsafe { DestroyWindow(self.window) };
+        self.window.close();
     }
 
     /// Lets the cards grow or shrink from their present heights to those they will have. True if that takes time.
@@ -292,11 +242,10 @@ impl GamesWindow {
 
     /// The mouse is at a position in the window, or left it. True if that selects something else.
     pub fn point_at(&mut self, at: Option<(i32, i32)>) -> bool {
-        let mut mouse = POINT { x: 0, y: 0 };
-        unsafe { GetCursorPos(&mut mouse) };
-        // Windows also reports a mouse that lies still, e.g. after drawing; it must not take the focus back.
-        let moved = (mouse.x, mouse.y) != self.mouse;
-        self.mouse = (mouse.x, mouse.y);
+        let mouse = PanelWindow::mouse();
+        // The system also reports a mouse that lies still, e.g. after drawing; it must not take the focus back.
+        let moved = mouse != self.mouse;
+        self.mouse = mouse;
         if self.focus && !moved {
             return false;
         }
@@ -350,9 +299,8 @@ impl GamesWindow {
         let hit = &self.hits[index];
         self.selected = Some(hit.item);
         self.focus = true;
-        let mut mouse = POINT { x: 0, y: 0 };
-        unsafe { GetCursorPos(&mut mouse) };
-        self.mouse = (mouse.x, mouse.y); // from here on, only a move counts
+        let mouse = PanelWindow::mouse();
+        self.mouse = mouse; // from here on, only a move counts
         if hit.in_page {
             let top = hit.area.Y - self.page_top + self.scroll;
             self.scroll = self.scroll.clamp((top + hit.area.Height - self.page_height).min(top), top);
@@ -360,9 +308,8 @@ impl GamesWindow {
     }
 
     pub fn draw(&mut self, content: &Content, fonts: &Fonts, logos: &mut Logos) {
-        let Some(monitor) = primary_monitor() else { return };
-        let (work, s) = (monitor.rcWork, self.scale);
-        let total = HEIGHT.min((work.bottom - work.top) as f32 / s - 2.0 * GAP);
+        let s = self.scale;
+        let total = HEIGHT.min(self.window.room());
         self.page_top = TOP_BAR + if matches!(content.page, Page::Standings { .. }) { COLUMNS } else { 0.0 };
         self.page_height = total - self.page_top - FOOTER;
 
@@ -423,7 +370,7 @@ impl GamesWindow {
         match &content.page {
             Page::Games { games, .. } if !games.is_empty() => {}
             Page::Standings { rows, .. } if !rows.is_empty() => pen.standings(rows, top + y, content.slate),
-            Page::Settings { followed, on_left, autostart } => pen.settings(top, followed, *on_left, *autostart),
+            Page::Settings { followed, switched, autostart } => pen.settings(top, followed, *switched, *autostart),
             _ => pen.message(content, top + y),
         }
         if full > self.page_height {
@@ -442,30 +389,26 @@ impl GamesWindow {
             }
             let r = &hit.area;
             let area = rect((r.X + 1.0) * s, (r.Y + 1.0) * s, (r.Width - 2.0) * s, (r.Height - 2.0) * s);
-            let on_card = matches!(hit.item, Item::Game(_) | Item::NextGame | Item::Team(_) | Item::SideSwitch | Item::AutostartSwitch);
+            let on_card = matches!(hit.item, Item::Game(_) | Item::NextGame | Item::Team(_) | Item::WidgetSwitch | Item::AutostartSwitch);
             canvas.outline(area, (if on_card { CARD_RADIUS } else { BUTTON_RADIUS } - 1.0) * s, 2.0 * s, TEXT);
             canvas.clip(None);
         }
 
         // Screen readers read the title aloud when it changes, which tells what the keyboard is on.
         let title_of = (hit.map(|hit| hit.item), content.title.to_string());
-        if self.title_of != title_of || matches!(selected, Some(Item::Pin(_) | Item::Team(_) | Item::SideSwitch | Item::AutostartSwitch)) {
+        if self.title_of != title_of || matches!(selected, Some(Item::Pin(_) | Item::Team(_) | Item::WidgetSwitch | Item::AutostartSwitch)) {
             let title = match hit {
                 Some(hit) => format!("{}: {}", content.title, hit.label),
                 None => content.title.to_string(),
             };
             if self.title != title {
-                unsafe { SetWindowTextW(self.window, wide(&title).as_ptr()) };
+                self.window.set_title(&title);
                 self.title = title;
             }
             self.title_of = title_of;
         }
         self.update_tooltip();
-        let gap = (GAP * s) as i32;
-        let x = (self.anchor_right.min(work.right - gap) - width).max(work.left + gap);
-        // The work area starts lower than the monitor only when the taskbar is at the top.
-        let y = if work.top > monitor.rcMonitor.top { work.top + gap } else { work.bottom - gap - height };
-        canvas.present(self.window, x, y, 255);
+        self.window.present(&canvas);
         self.canvas = Some(canvas);
     }
 
@@ -477,29 +420,12 @@ impl GamesWindow {
             return;
         }
         self.tooltip_item = item;
-        unsafe {
-            let mut tool: TTTOOLINFOW = std::mem::zeroed();
-            tool.cbSize = size_of::<TTTOOLINFOW>() as u32;
-            tool.uFlags = TTF_SUBCLASS;
-            tool.hwnd = self.window;
-            tool.uId = 1;
-            SendMessageW(self.tooltip, TTM_DELTOOLW, 0, &tool as *const _ as isize);
-            if let Some(hit) = hit {
-                let (r, s) = (&hit.area, self.scale);
-                tool.rect = RECT {
-                    left: (r.X * s) as i32, top: (r.Y * s) as i32,
-                    right: ((r.X + r.Width) * s) as i32, bottom: ((r.Y + r.Height) * s) as i32,
-                };
-                let mut text = wide(&hit.label);
-                tool.lpszText = text.as_mut_ptr(); // copied by the tooltip
-                SendMessageW(self.tooltip, TTM_ADDTOOLW, 0, &tool as *const _ as isize);
-            }
-        }
+        self.window.set_tooltip(hit.map(|hit| (&hit.area, &*hit.label)));
     }
 }
 
 /// From 0 to 1 during an animation, fast at first.
-fn eased(start: Instant) -> f32 {
+pub fn eased(start: Instant) -> f32 {
     let left = (1.0 - start.elapsed().as_secs_f32() / ANIMATION.as_secs_f32()).max(0.0);
     1.0 - left * left * left
 }
@@ -583,6 +509,8 @@ fn has_leaders(game: &Game) -> bool {
 }
 
 // Always black, whatever the colors of Windows. SOFT on a card is 11:1.
+/// A light blue, like that of Windows on dark backgrounds.
+pub const ACCENT: u32 = 0xFF60_CDFF;
 const BACKGROUND: u32 = 0xFF0A_0A0A;
 const BORDER: u32 = 0x2EFF_FFFF;
 const CARD: u32 = 0x0FFF_FFFF;
@@ -901,11 +829,11 @@ impl Pen<'_> {
         if can_pin && (slate.has_pin() || slate.current().is_none_or(|current| current.id != game.id)) {
             let pinned = slate.is_pinned(game);
             let (text, label) = if pinned {
-                ("Đang theo dõi", "Đang theo dõi: bấm để thôi hiện trận này trên taskbar")
+                ("Đang theo dõi", format!("Đang theo dõi: bấm để thôi hiện trận này trên {BAR}"))
             } else {
-                ("Theo dõi", "Theo dõi: hiện trận này trên taskbar")
+                ("Theo dõi", format!("Theo dõi: hiện trận này trên {BAR}"))
             };
-            self.button(Item::Pin(index), text, label, pinned, LEFT, y + 78.0, if pinned { 100.0 } else { 76.0 });
+            self.button(Item::Pin(index), text, &label, pinned, LEFT, y + 78.0, if pinned { 100.0 } else { 76.0 });
         }
         self.text(if opened { ICON_CLOSE } else { ICON_OPEN }, &self.fonts.tiny_icon, SOFT, RIGHT - 12.0, y + 78.0, 12.0, 28.0, 1);
     }
@@ -1110,9 +1038,9 @@ impl Pen<'_> {
         }
     }
 
-    fn settings(&mut self, top: f32, followed: &[String], on_left: bool, autostart: bool) {
+    fn settings(&mut self, top: f32, followed: &[String], switched: bool, autostart: bool) {
         self.text("Đội theo dõi", &self.fonts.heading, TEXT, LEFT, top, INNER, 24.0, 0);
-        self.text("Trận của các đội này luôn hiện trước, cả trên taskbar.", &self.fonts.small, SOFT, LEFT, top + 24.0, INNER, 20.0, 0);
+        self.text(&format!("Trận của các đội này luôn hiện trước, cả trên {BAR}."), &self.fonts.small, SOFT, LEFT, top + 24.0, INNER, 20.0, 0);
         for (index, (abbreviation, name)) in teams::ALL.iter().enumerate() {
             let (x, y) = (PADDING + (index % TILE_COLUMNS) as f32 * TILE.0 + 2.0,
                 top + SETTINGS_TOP + (index / TILE_COLUMNS) as f32 * TILE.1);
@@ -1129,8 +1057,8 @@ impl Pen<'_> {
             }
         }
         let y = top + SETTINGS_TOP + teams::ALL.len().div_ceil(TILE_COLUMNS) as f32 * TILE.1 + 4.0;
-        self.switch(Item::SideSwitch, "Đặt widget bên trái taskbar", y, on_left);
-        self.switch(Item::AutostartSwitch, "Khởi động cùng Windows", y + SWITCH, autostart);
+        self.switch(Item::WidgetSwitch, WIDGET_SWITCH, y, switched);
+        self.switch(Item::AutostartSwitch, AUTOSTART_SWITCH, y + SWITCH, autostart);
     }
 
     fn switch(&mut self, item: Item, label: &str, y: f32, on: bool) {
@@ -1153,3 +1081,8 @@ impl Pen<'_> {
 const STREAK: f32 = RIGHT + 8.0;
 const WINS: f32 = STREAK - 106.0;
 const BEHIND: f32 = STREAK - 42.0;
+
+/// The light behind a score that has just changed; weak enough to keep the number readable.
+pub fn glow(color: u32, level: u8) -> u32 {
+    color & 0x00FF_FFFF | (level as u32 * 110 / 100) << 24
+}

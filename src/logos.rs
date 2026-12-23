@@ -1,5 +1,5 @@
-use super::gfx::Image;
-use super::worker::Job;
+use crate::platform::gfx::Image;
+use crate::worker::Job;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::mpsc::Sender;

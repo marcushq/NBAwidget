@@ -1,11 +1,15 @@
-pub mod app;
 mod buttons;
-mod games;
-mod gfx;
-mod http;
-mod logos;
+pub mod gfx;
+pub mod http;
+pub mod panel_window;
+pub mod shell;
 mod taskbar;
 mod tray;
-mod util;
+pub mod util;
 mod widget;
-mod worker;
+
+/// Where the scores are shown, as said to the user.
+pub const BAR: &str = "taskbar";
+pub const WIDGET_SWITCH: &str = "Đặt widget bên trái taskbar";
+pub const AUTOSTART_SWITCH: &str = "Khởi động cùng Windows";
+pub const AUTOSTART_FAILED: &str = "Windows không cho đổi mục khởi động.";

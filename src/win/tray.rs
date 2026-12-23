@@ -1,19 +1,11 @@
-use super::app::WM_APP_TRAY;
 use super::gfx::Canvas;
+use super::shell::WM_APP_TRAY;
 use super::util::wide;
+use crate::app::Command;
 use std::ptr::null;
 use windows_sys::Win32::Foundation::*;
 use windows_sys::Win32::UI::Shell::*;
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
-
-#[derive(Clone, Copy, PartialEq)]
-pub enum Command {
-    Games = 1,
-    Refresh,
-    ToggleWidget,
-    Settings,
-    Exit,
-}
 
 pub struct Tray {
     data: NOTIFYICONDATAW,

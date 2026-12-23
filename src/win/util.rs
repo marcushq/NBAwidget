@@ -40,8 +40,8 @@ pub fn point(lparam: LPARAM) -> (i32, i32) {
     (lparam as u16 as i16 as i32, (lparam >> 16) as u16 as i16 as i32)
 }
 
-pub fn message_box(owner: HWND, text: &str) {
-    unsafe { MessageBoxW(owner, wide(text).as_ptr(), wide("NBA Widget").as_ptr(), MB_ICONWARNING) };
+pub fn message_box(text: &str) {
+    unsafe { MessageBoxW(null_mut(), wide(text).as_ptr(), wide("NBA Widget").as_ptr(), MB_ICONWARNING) };
 }
 
 fn local(time: &SYSTEMTIME) -> LocalTime {
