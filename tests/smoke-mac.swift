@@ -150,6 +150,24 @@ DispatchQueue.global().async { pause(1.5); shot("menu"); key(53) }
 click(place, right: true)
 pause(3)
 memory("after using everything")
+
+// Most Macs have a Retina screen, unlike those of the CI.
+let all = CGDisplayCopyAllDisplayModes(CGMainDisplayID(), [kCGDisplayShowDuplicateLowResolutionModes: true] as CFDictionary) as! [CGDisplayMode]
+if let retina = all.first(where: { $0.pixelWidth == 2 * $0.width && $0.height >= 700 }) {
+    CGDisplaySetDisplayMode(CGMainDisplayID(), retina, nil)
+    pause(4)
+    say("Item: \(itemPlace()) on Retina, \(retina.width) x \(retina.height)")
+    click(CGPoint(x: itemPlace().midX, y: itemPlace().midY))
+    waitFor("the panel opens on Retina") { panel() != nil }
+    if panel()!.size != first.size { fail("the panel has the same size on Retina: \(panel()!)") }
+    pause(3)
+    clickPanel(60, 230) // hits the right card only if the coordinates are right
+    pause(2)
+    shot("retina")
+    memory("on Retina")
+} else {
+    say("Item: no Retina mode among \(all.count)")
+}
 if !app.isRunning { fail("the program still runs") }
 app.terminate()
 say("DONE")

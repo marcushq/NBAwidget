@@ -89,6 +89,16 @@ define_class!(
             }
         }
 
+        // The Mac keeps Ctrl+Tab for itself unless it is taken here.
+        #[unsafe(method(performKeyEquivalent:))]
+        fn perform_key_equivalent(&self, event: &NSEvent) -> bool {
+            let taken = event.keyCode() == 48 && event.modifierFlags().contains(NSEventModifierFlags::Control);
+            if taken {
+                self.key_down(event);
+            }
+            taken
+        }
+
         #[unsafe(method(keyDown:))]
         fn key_down(&self, event: &NSEvent) {
             let key = match event.keyCode() {
