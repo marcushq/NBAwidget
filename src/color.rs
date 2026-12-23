@@ -28,9 +28,28 @@ pub fn visible(colors: &[u32], dark: bool) -> Option<u32> {
     until(*colors.first()?, dark, 3.0)
 }
 
-/// The two colors of a wide tint, from the edge inwards. It needs less contrast than a thin line, but should start
-/// with the color people know the team by: the first one that is not black, white or gray.
-pub fn tint(colors: &[u32], dark: bool) -> Option<[u32; 2]> {
+/// For a wide tint, which needs less contrast than a thin line but should be the color people know the team by:
+/// the first one that is not black, white or gray.
+pub fn tint(colors: &[u32], dark: bool) -> Option<u32> {
+    both_tints(colors, dark).map(|[main, _]| main)
+}
+
+/// The tints of two teams side by side. If they would look alike, one team takes its other color,
+/// preferably not a gray.
+pub fn tints(away: &[u32], home: &[u32], dark: bool) -> Option<[u32; 2]> {
+    let ([a, other_a], [h, other_h]) = (both_tints(away, dark)?, both_tints(home, dark)?);
+    let options = [[a, h], [a, other_h], [other_a, h], [other_a, other_h]];
+    let differ = |[a, h]: &&[u32; 2]| distance(*a, *h) >= DIFFERENT;
+    if differ(&&options[0]) {
+        return Some(options[0]);
+    }
+    options.iter().filter(differ).find(|[a, h]| colorful(*a) && colorful(*h))
+        .or_else(|| options.iter().max_by(|a, b| distance(a[0], a[1]).total_cmp(&distance(b[0], b[1]))))
+        .copied()
+}
+
+/// The team's main and other color, made fit for a tint.
+fn both_tints(colors: &[u32], dark: bool) -> Option<[u32; 2]> {
     let (first, second) = (*colors.first()?, *colors.get(1).unwrap_or(&colors[0]));
     let (first, second) = if !colorful(first) && colorful(second) { (second, first) } else { (first, second) };
     // White and cream would be so bright on the dark background that text on them is hard to read.
@@ -39,23 +58,6 @@ pub fn tint(colors: &[u32], dark: bool) -> Option<[u32; 2]> {
         if bright { [16, 8, 0].iter().fold(0, |c, shift| c | (color >> shift & 0xFF) * 4 / 5 << shift) } else { color }
     };
     Some([until(soften(first), dark, 1.6)?, until(soften(second), dark, 1.6)?])
-}
-
-/// The tints of two teams side by side. If they would start alike, one team starts with its other color,
-/// preferably not a gray.
-pub fn tints(away: &[u32], home: &[u32], dark: bool) -> Option<[[u32; 2]; 2]> {
-    let (a, h) = (tint(away, dark)?, tint(home, dark)?);
-    let turned = |[first, second]: [u32; 2]| [second, first];
-    // A gray between two colors looks like dirt, and a turned team's main color is the one to avoid.
-    let clean = |[first, second]: [u32; 2], main: u32| {
-        [first, if first != main || !colorful(second) { first } else { second }]
-    };
-    let options = [[a, h], [a, turned(h)], [turned(a), h], [turned(a), turned(h)]];
-    let distance = |[a, h]: &[[u32; 2]; 2]| distance(a[0], h[0]);
-    let differ = |option: &&[[u32; 2]; 2]| distance(option) >= DIFFERENT;
-    let [away, home] = if differ(&&options[0]) { options[0] } else { *options.iter().filter(differ).find(|[a, h]| colorful(a[0]) && colorful(h[0]))
-        .or_else(|| options.iter().max_by(|a, b| distance(a).total_cmp(&distance(b))))? };
-    Some([clean(away, a[0]), clean(home, h[0])])
 }
 
 /// Colors at least this far apart are told apart at a glance, even as a weak tint.
@@ -111,9 +113,9 @@ mod tests {
 
     #[test]
     fn tints_with_the_known_color() {
-        let [blue, _] = tint(&[0x0064B1, 0xBBC4CA], true).unwrap(); // Mavericks: blue, not the silver
+        let blue = tint(&[0x0064B1, 0xBBC4CA], true).unwrap(); // Mavericks: blue, not the silver
         assert!(blue & 0xFF > (blue >> 16 & 0xFF) + 0x40, "{blue:x}");
-        assert_eq!(tint(&[0, 0xC4CED4], false), Some([0, tint(&[0xC4CED4], false).unwrap()[0]])); // Spurs
+        assert_eq!(tint(&[0, 0xC4CED4], false), Some(0)); // Spurs
         assert_eq!(tint(&[], false), None);
     }
 
@@ -124,7 +126,7 @@ mod tests {
             let mix = |over: u32, under: u32, alpha: u32| (over * alpha + under * (255 - alpha)) / 255;
             let alpha = tint_alpha(dark);
             for (abbreviation, _) in crate::teams::ALL {
-                for color in tint(crate::teams::colors(abbreviation).unwrap(), dark).unwrap() {
+                for color in both_tints(crate::teams::colors(abbreviation).unwrap(), dark).unwrap() {
                     let (mut back, mut front) = (0, 0);
                     for shift in [16, 8, 0] {
                         let tinted = mix(color >> shift & 0xFF, card, alpha);
@@ -143,14 +145,10 @@ mod tests {
         let start = |away, home, dark| {
             let colors = |team| crate::teams::colors(team).unwrap();
             let [a, h] = tints(colors(away), colors(home), dark).unwrap();
-            (a[0], h[0])
+            (a, h)
         };
-        assert_eq!(start("DAL", "GS", false), (0x0064B1, tint(&[0xFDB927], false).unwrap()[0]));
+        assert_eq!(start("DAL", "GS", false), (0x0064B1, tint(&[0xFDB927], false).unwrap()));
         assert_eq!(start("TOR", "WSH", false), (0xD91244, 0x002B5C)); // both red: Washington turns blue
-        let colors = |team| crate::teams::colors(team).unwrap();
-        let [toronto, washington] = tints(colors("TOR"), colors("WSH"), false).unwrap();
-        assert_eq!(toronto, [0xD91244; 2]); // without its black
-        assert_eq!(washington, [0x002B5C; 2]); // without the red that was avoided
         assert_eq!(start("DET", "OKC", false), (0x1D428A, 0xEF3B24)); // both blue: Oklahoma City turns red
     }
 
@@ -164,8 +162,8 @@ mod tests {
                     let [a, h] = tints(colors(away), colors(home), dark).unwrap();
                     // Memphis and Sacramento only have muted colors: grayish blue and purple is the best there is.
                     let muted = dark && ["MEM", "SAC"].contains(&away) && ["MEM", "SAC"].contains(home);
-                    if distance(a[0], h[0]) < if muted { 0.15 } else { DIFFERENT } {
-                        alike.push(format!("{away}-{home} dark={dark} {:x} {:x}", a[0], h[0]));
+                    if distance(a, h) < if muted { 0.15 } else { DIFFERENT } {
+                        alike.push(format!("{away}-{home} dark={dark} {a:x} {h:x}"));
                     }
                 }
             }

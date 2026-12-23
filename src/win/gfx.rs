@@ -297,8 +297,8 @@ impl Canvas {
         }
     }
 
-    /// Tints a rounded area from its left (or right) edge: one color turns into the other, which fades out at `reach`.
-    pub fn glow_from_edge(&self, area: RectF, radius: f32, reach: f32, [first, second]: [u32; 2], from_right: bool) {
+    /// Tints a rounded area from its left (or right) edge, fading out over `reach`.
+    pub fn glow_from_edge(&self, area: RectF, radius: f32, reach: f32, argb: u32, from_right: bool) {
         let (start, end) = if from_right { (area.X + area.Width, area.X + area.Width - reach) } else { (area.X, area.X + reach) };
         unsafe {
             let mut state = 0;
@@ -309,11 +309,10 @@ impl Canvas {
             let step = if from_right { -1.0 } else { 1.0 };
             let (from, to) = (PointF { X: start - step, Y: 0.0 }, PointF { X: end + step, Y: 0.0 });
             let mut brush = null_mut();
-            GdipCreateLineBrush(&from, &to, first, second & 0x00FF_FFFF, 0, &mut brush);
+            GdipCreateLineBrush(&from, &to, argb, argb & 0x00FF_FFFF, 0, &mut brush);
             // Slower towards the end, so that no end is visible.
-            let fade = |color: u32, percent: u32| color & 0x00FF_FFFF | (color >> 24) * percent / 100 << 24;
-            let (colors, positions) =
-                ([first, fade(first, 75), fade(second, 45), fade(second, 14), fade(second, 0)], [0.0, 0.25, 0.6, 0.85, 1.0]);
+            let fade = |percent: u32| argb & 0x00FF_FFFF | (argb >> 24) * percent / 100 << 24;
+            let (colors, positions) = ([argb, fade(75), fade(35), fade(10), fade(0)], [0.0, 0.25, 0.6, 0.85, 1.0]);
             GdipSetLinePresetBlend(brush, colors.as_ptr(), positions.as_ptr(), colors.len() as i32);
             let path = round_path(area, radius);
             GdipFillPath(self.graphics, brush.cast(), path);

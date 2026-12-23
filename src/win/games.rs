@@ -736,11 +736,11 @@ impl<'a> Pen<'a> {
         });
     }
 
-    /// A tint of the team's two colors from one side, weak enough to keep the text readable.
-    fn team_glow(&self, tint: [u32; 2], y: f32, height: f32, from_right: bool) {
+    /// A tint of the team's color from one side, weak enough to keep the text readable.
+    fn team_glow(&self, tint: u32, y: f32, height: f32, from_right: bool) {
         let alpha = color::tint_alpha(self.dark) << 24;
         let area = self.area(PADDING, y, INNER, height);
-        self.canvas.glow_from_edge(area, 4.0 * self.s, area.Width * 0.48, tint.map(|color| alpha | color), from_right);
+        self.canvas.glow_from_edge(area, 4.0 * self.s, area.Width * 0.48, alpha | tint, from_right);
     }
 
     /// In a live game, the leading team's color at its edge of the card.
