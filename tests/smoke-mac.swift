@@ -91,6 +91,50 @@ func memory(_ what: String) {
     say("MEMORY \(what): \(line) | rss and CPU \(cpu)")
 }
 
+func scroll(_ points: Int32) {
+    CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: points, wheel2: 0, wheel3: 0)!.post(tap: .cghidEventTap)
+}
+/// The pixels of the panel as shown right now.
+func picture() -> [UInt8] {
+    let r = panel()!, file = "/tmp/part.png"
+    run("/usr/sbin/screencapture", ["-x", "-R", "\(r.minX),\(r.minY),\(r.width),\(r.height)", file])
+    let image = NSBitmapImageRep(data: FileManager.default.contents(atPath: file)!)!
+    return Array(UnsafeBufferPointer(start: image.bitmapData!, count: image.bytesPerRow * image.pixelsHigh))
+}
+/// How many of 1000 bytes clearly differ.
+func difference(_ a: [UInt8], _ b: [UInt8]) -> Int {
+    a.count != b.count ? 1000 : zip(a, b).filter { abs(Int($0) - Int($1)) > 16 }.count * 1000 / a.count
+}
+/// While scrolling, the screen must show one picture at a time and not a blend of several.
+func checkScrolling(_ what: String) {
+    mouse(.mouseMoved, CGPoint(x: panel()!.minX + 250, y: panel()!.minY + 24))
+    pause(1)
+    let top = picture()
+    scroll(-40)
+    pause(1)
+    let lower = picture()
+    if difference(top, lower) < 10 { fail("the page scrolls") }
+    scroll(40)
+    pause(1)
+    func seconds() -> Double { // of CPU time
+        let parts = run("/bin/ps", ["-o", "time=", "-p", String(app.processIdentifier)]).split(separator: ":")
+        return Double(parts[0].trimmingCharacters(in: .whitespaces))! * 60 + Double(parts[1].trimmingCharacters(in: .whitespacesAndNewlines))!
+    }
+    let before = seconds(), done = DispatchSemaphore(value: 0)
+    DispatchQueue.global().async {
+        for index in 1...240 { scroll(index % 2 == 1 ? -40 : 40); Thread.sleep(forTimeInterval: 0.016) }
+        done.signal()
+    }
+    pause(0.3)
+    var blends: [Int] = []
+    for _ in 1...6 { let now = picture(); blends.append(min(difference(now, top), difference(now, lower))) }
+    done.wait()
+    pause(0.5)
+    say("MEMORY scrolling \(what): blended \(blends) of 1000, \((seconds() - before) / 240 * 1000) ms of CPU per step")
+    if blends.max()! > 2 { fail("scrolling is sharp \(what)") }
+    say("OK: scrolling is sharp \(what)")
+}
+
 say("Accessibility allowed: \(AXIsProcessTrusted()), \(ProcessInfo.processInfo.operatingSystemVersionString)")
 try! app.run()
 waitFor("the item appears with a score or message") { itemTitle().count > 5 && itemPlace().width > 20 }
@@ -114,6 +158,7 @@ shot("teamstats")
 key(48, .maskControl)
 pause(3)
 shot("standings")
+checkScrolling("in the standings")
 key(48, .maskControl)
 pause(2)
 clickPanel(99, 228) // Los Angeles Lakers
@@ -170,6 +215,9 @@ waitFor("the panel has the same size on Retina") { panel()?.size == first.size }
 pause(3)
 shot("live")
 memory("on Retina")
+key(48, .maskControl)
+pause(3)
+checkScrolling("on Retina")
 clickPanel(356, 24) // hits the gear only if the coordinates are right
 clickPanel(99, 228)
 waitFor("clicks hit the right place on Retina") { (settings()["FavoriteTeams"] as? [String]) == [] }
