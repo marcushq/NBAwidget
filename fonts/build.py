@@ -32,6 +32,11 @@ for name, weight in (("Text", 400), ("Strong", 600)):
     for id, value in ((1, family), (2, "Regular"), (3, family), (4, family), (6, family.replace(" ", ""))):
         font["name"].setName(value, id, 3, 1, 0x409)
     font["OS/2"].usWeightClass, font["OS/2"].fsSelection, font["head"].macStyle = 400, 0x40, 0
+    # STAT still calls the strong one "SemiBold", and Windows would then add that to the family's name.
+    for table in ("STAT", "GDEF", "GPOS", "GSUB"):
+        if table in font:
+            del font[table]
+    font["name"].names = [record for record in font["name"].names if record.nameID < 256]
     digits = {font["hmtx"][font.getBestCmap()[ord(d)]][0] for d in "0123456789"}
     assert len(digits) == 1, digits
     font.save(Path(__file__).with_name(f"{name}.ttf"))

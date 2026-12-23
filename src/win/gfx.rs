@@ -80,7 +80,6 @@ impl Fonts {
             static STRONG: &[u8] = include_bytes!("../../fonts/Strong.ttf");
             let mut own = null_mut();
             GdipNewPrivateFontCollection(&mut own);
-            // Both before the first lookup: GDI+ does not find what is added later.
             for data in [TEXT, STRONG] {
                 GdipPrivateAddMemoryFont(own, data.as_ptr().cast(), data.len() as i32);
             }
