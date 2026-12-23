@@ -354,16 +354,6 @@ impl Canvas {
         }
     }
 
-    /// Copies this picture to a normal window. Where it is transparent, the window's backdrop shows.
-    pub fn paint(&self, window: HWND) {
-        unsafe {
-            GdipFlush(self.graphics, 1);
-            let target = GetDC(window);
-            BitBlt(target, 0, 0, self.width, self.height, self.dc, 0, 0, SRCCOPY);
-            ReleaseDC(window, target);
-        }
-    }
-
     /// The orange ball for the tray, drawn here so the program needs no image files.
     pub fn ball_icon(size: i32) -> HICON {
         let canvas = Canvas::new(size, size);

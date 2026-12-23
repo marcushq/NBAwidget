@@ -1,5 +1,6 @@
 //! The flyout with games, standings and settings, opened next to the taskbar and closed by clicking elsewhere.
-//! Follows Windows 11's Fluent look: acrylic, cards, the user's accent color and Segoe Fluent Icons.
+//! Follows Windows 11's Fluent look: cards, the user's accent color and Segoe Fluent Icons. It draws its own corners
+//! and shadow, as Windows only offers corners of 8 px, and none before Windows 11.
 //! Its controls are at the bottom, which stays in place while the page above changes height.
 
 use super::gfx::{rect, Canvas, Font, Fonts};
@@ -14,7 +15,7 @@ use nbacore::{color, logo, teams};
 use std::ptr::{null, null_mut};
 use std::time::Instant;
 use windows_sys::Win32::Foundation::{HWND, POINT, RECT};
-use windows_sys::Win32::Graphics::Dwm::*;
+use windows_sys::Win32::Graphics::Dwm::DwmFlush;
 use windows_sys::Win32::Graphics::GdiPlus::RectF;
 use windows_sys::Win32::UI::Controls::*;
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
@@ -26,6 +27,12 @@ const INNER: f32 = WIDTH - 2.0 * PADDING;
 const CARD: f32 = 60.0;
 const LARGE_CARD: f32 = 116.0;
 const CARD_GAP: f32 = 4.0;
+/// The curves of the window and the cards inside run in parallel.
+const WINDOW_RADIUS: f32 = CARD_RADIUS + PADDING;
+const CARD_RADIUS: f32 = 12.0;
+const BUTTON_RADIUS: f32 = 8.0;
+/// Distance to the taskbar and the screen's edges, which the shadow may fill.
+const GAP: f32 = 12.0;
 /// The parts of an opened card.
 const PERIODS: f32 = 76.0;
 const LEADERS: f32 = 104.0;
@@ -119,8 +126,9 @@ pub struct GamesWindow {
     pub window: HWND,
     anchor_right: i32,
     scale: f32,
-    /// Windows blurs what is behind the window; otherwise it needs a background of its own.
-    acrylic: bool,
+    /// Lies below the window and owns it, so both stay together.
+    shadow: HWND,
+    shadow_size: (i32, i32),
     /// Under the mouse or chosen with the arrow keys.
     pub selected: Option<Item>,
     /// Everything that can be clicked, from top to bottom, at 100% scale.
@@ -137,10 +145,6 @@ pub struct GamesWindow {
     tooltip_item: Option<Item>,
     title: String,
     canvas: Option<Canvas>,
-}
-
-fn set_attribute(window: HWND, attribute: i32, value: i32) -> bool {
-    unsafe { DwmSetWindowAttribute(window, attribute as u32, (&value as *const i32).cast(), 4) >= 0 }
 }
 
 fn create_tooltip(owner: HWND, dark: bool) -> HWND {
@@ -160,20 +164,14 @@ fn create_tooltip(owner: HWND, dark: bool) -> HWND {
 impl GamesWindow {
     /// `anchor_right`: right edge to line up with, in physical pixels.
     pub fn open(anchor_right: i32, scale: f32, dark: bool) -> GamesWindow {
-        let window = unsafe {
-            CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW, wide(CLASS).as_ptr(), null(), WS_POPUP,
-                0, 0, 0, 0, null_mut(), null_mut(), instance(), null())
+        let create = |class: &str, style: u32, owner: HWND| unsafe {
+            CreateWindowExW(WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | style, wide(class).as_ptr(), null(), WS_POPUP,
+                0, 0, 0, 0, owner, null_mut(), instance(), null())
         };
-        // Each of these is simply refused by versions of Windows that do not have it.
-        set_attribute(window, DWMWA_USE_IMMERSIVE_DARK_MODE, dark as i32);
-        set_attribute(window, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND);
-        let acrylic = set_attribute(window, DWMWA_SYSTEMBACKDROP_TYPE, DWMSBT_TRANSIENTWINDOW);
-        if acrylic {
-            let everywhere = MARGINS { cxLeftWidth: -1, cxRightWidth: -1, cyTopHeight: -1, cyBottomHeight: -1 };
-            unsafe { DwmExtendFrameIntoClientArea(window, &everywhere) };
-        }
+        let shadow = create("Static", WS_EX_TRANSPARENT | WS_EX_NOACTIVATE, null_mut()); // clicks fall through
+        let window = create(CLASS, 0, shadow);
         GamesWindow {
-            window, anchor_right, scale, acrylic, selected: None, hits: vec![], page_height: 0.0, scroll: 0.0,
+            window, anchor_right, scale, shadow, shadow_size: (0, 0), selected: None, hits: vec![], page_height: 0.0, scroll: 0.0,
             focus: false, reveal: false, mouse: (0, 0), tooltip: create_tooltip(window, dark), tooltip_item: None, title: String::new(), canvas: None,
         }
     }
@@ -187,16 +185,19 @@ impl GamesWindow {
             let from_top = primary_monitor().is_some_and(|m| m.rcWork.top > m.rcMonitor.top);
             let distance = 24.0 * self.scale * if from_top { -1.0 } else { 1.0 };
             let move_to = |offset: f32| {
-                SetWindowPos(self.window, null_mut(), target.left, target.top + offset as i32, 0, 0,
-                    SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+                let margin = (GAP * self.scale) as i32;
+                for (window, margin) in [(self.shadow, margin), (self.window, 0)] {
+                    SetWindowPos(window, null_mut(), target.left - margin, target.top - margin + offset as i32, 0, 0,
+                        SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+                }
             };
             const DURATION: f32 = 0.167;
             if animate {
                 move_to(distance);
             }
+            ShowWindow(self.shadow, SW_SHOWNOACTIVATE);
             ShowWindow(self.window, SW_SHOW);
             SetForegroundWindow(self.window);
-            self.paint();
             if animate {
                 let start = Instant::now();
                 loop {
@@ -211,14 +212,28 @@ impl GamesWindow {
         }
     }
 
-    pub fn paint(&self) {
-        if let Some(canvas) = &self.canvas {
-            canvas.paint(self.window);
+    /// Redrawn only when the window's size changes.
+    fn draw_shadow(&mut self, x: i32, y: i32, width: i32, height: i32) {
+        const STEPS: i32 = 12;
+        let margin = (GAP * self.scale) as i32;
+        if self.shadow_size != (width, height) {
+            self.shadow_size = (width, height);
+            let canvas = Canvas::new(width + 2 * margin, height + 2 * margin);
+            canvas.clear(0);
+            for step in 0..STEPS {
+                // Each a little smaller than the last one, so they add up towards the window.
+                let inset = margin as f32 * step as f32 / STEPS as f32;
+                let area = rect(inset, inset, canvas.width as f32 - 2.0 * inset, canvas.height as f32 - 2.0 * inset);
+                let alpha = 1 + step as u32 / 2;
+                canvas.round_rect(area, WINDOW_RADIUS * self.scale + margin as f32 - inset, alpha << 24, None);
+            }
+            canvas.present(self.shadow, x - margin, y - margin, 255);
         }
+        unsafe { SetWindowPos(self.shadow, null_mut(), x - margin, y - margin, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE) };
     }
 
     pub fn close(self) {
-        unsafe { DestroyWindow(self.window) };
+        unsafe { DestroyWindow(self.shadow) }; // and the window it owns
     }
 
     pub fn item_at(&self, x: i32, y: i32) -> Option<Item> {
@@ -308,7 +323,7 @@ impl GamesWindow {
 
     pub fn draw(&mut self, content: &Content, fonts: &Fonts, logos: &mut Logos) {
         let Some(monitor) = primary_monitor() else { return };
-        let (work, s, gap) = (monitor.rcWork, self.scale, 12.0);
+        let (work, s, gap) = (monitor.rcWork, self.scale, GAP);
         let cards = match &content.page {
             Page::Games { games, featured, opened, .. } => lay_out(games, *featured, *opened),
             _ => vec![],
@@ -341,8 +356,9 @@ impl GamesWindow {
             _ => Canvas::new(width, height),
         };
         let colors = Colors::new(content.dark);
-        // Over the blur, a tint keeps text readable on any wallpaper, also when Windows shows plain gray instead.
-        canvas.clear(if self.acrylic { colors.background & 0x00FF_FFFF | 0xD900_0000 } else { colors.background });
+        canvas.clear(0);
+        let whole = rect(0.5, 0.5, width as f32 - 1.0, height as f32 - 1.0);
+        canvas.round_rect(whole, WINDOW_RADIUS * s, colors.background, None);
         let mut pen = Pen { canvas: &canvas, fonts, logos, s, dark: content.dark, colors, hits: &mut self.hits, selected: self.selected };
 
         canvas.clip(Some(pen.area(0.0, PADDING, WIDTH, self.page_height)));
@@ -416,7 +432,10 @@ impl GamesWindow {
         }
 
         let y = total - FOOTER;
-        canvas.fill(pen.area(0.0, y, WIDTH, FOOTER + 1.0), pen.colors.footer);
+        canvas.clip(Some(pen.area(0.0, y, WIDTH, FOOTER + 1.0)));
+        canvas.round_rect(whole, WINDOW_RADIUS * s, pen.colors.footer, None);
+        canvas.clip(None);
+        canvas.outline(whole, WINDOW_RADIUS * s, 1.0, pen.colors.border);
         canvas.fill(pen.area(0.0, y, WIDTH, 1.0 / s), pen.colors.stroke);
         pen.tab(Item::GamesTab, "Trận đấu", PADDING, y + 6.0, matches!(content.page, Page::Games { .. }));
         pen.tab(Item::StandingsTab, "Xếp hạng", PADDING + 92.0, y + 6.0, matches!(content.page, Page::Standings { .. }));
@@ -435,7 +454,9 @@ impl GamesWindow {
             }
             let r = &hit.area;
             let area = rect((r.X + 1.0) * s, (r.Y + 1.0) * s, (r.Width - 2.0) * s, (r.Height - 2.0) * s);
-            canvas.outline(area, 4.0 * s, 2.0 * s, text_color);
+            let on_card = hit.in_page && !matches!(hit.item, Item::Pin(_) | Item::Retry);
+            let radius = if on_card { CARD_RADIUS } else { BUTTON_RADIUS } - 1.0;
+            canvas.outline(area, radius * s, 2.0 * s, text_color);
             canvas.clip(None);
         }
 
@@ -453,9 +474,9 @@ impl GamesWindow {
         let x = (self.anchor_right.min(work.right - gap) - width).max(work.left + gap);
         // The work area starts lower than the monitor only when the taskbar is at the top.
         let y = if work.top > monitor.rcMonitor.top { work.top + gap } else { work.bottom - gap - height };
-        unsafe { SetWindowPos(self.window, HWND_TOPMOST, x, y, width, height, SWP_NOACTIVATE) };
+        self.draw_shadow(x, y, width, height);
+        canvas.present(self.window, x, y, 255);
         self.canvas = Some(canvas);
-        self.paint();
     }
 }
 
@@ -549,6 +570,7 @@ fn describe(game: &Game, rotator: &Rotator) -> String {
 #[derive(Clone, Copy)]
 struct Colors {
     background: u32,
+    border: u32,
     text: u32,
     soft: u32,
     faint: u32,
@@ -566,13 +588,13 @@ impl Colors {
     fn new(dark: bool) -> Colors {
         if dark {
             Colors {
-                background: 0xFF2C_2C2C, text: 0xFFFF_FFFF, soft: 0xC5FF_FFFF, faint: 0x5DFF_FFFF, card: 0x0DFF_FFFF,
+                background: 0xFF2C_2C2C, border: 0x2EFF_FFFF, text: 0xFFFF_FFFF, soft: 0xC5FF_FFFF, faint: 0x5DFF_FFFF, card: 0x0DFF_FFFF,
                 card_hover: 0x1AFF_FFFF, hover: 0x14FF_FFFF, stroke: 0x1500_0000, footer: 0x2600_0000, accent: accent(true),
                 on_accent: 0xFF00_0000, live: 0xFFFF_6B6B,
             }
         } else {
             Colors {
-                background: 0xFFF3_F3F3, text: 0xE400_0000, soft: 0x9E00_0000, faint: 0x5C00_0000, card: 0xB3FF_FFFF,
+                background: 0xFFF3_F3F3, border: 0x2600_0000, text: 0xE400_0000, soft: 0x9E00_0000, faint: 0x5C00_0000, card: 0xB3FF_FFFF,
                 card_hover: 0xFFFF_FFFF, hover: 0x0F00_0000, stroke: 0x1400_0000, footer: 0x0A00_0000, accent: accent(false),
                 on_accent: 0xFFFF_FFFF, live: 0xFFC4_2B1C,
             }
@@ -607,7 +629,7 @@ impl<'a> Pen<'a> {
         let mut area = self.area(x, y, width, height);
         area = rect(area.X.round() + 0.5, area.Y.round() + 0.5, area.Width.round() - 1.0, area.Height.round() - 1.0);
         let color = if hover { self.colors.card_hover } else { self.colors.card };
-        self.canvas.round_rect(area, 4.0 * self.s, color, Some(self.colors.stroke));
+        self.canvas.round_rect(area, CARD_RADIUS * self.s, color, Some(self.colors.stroke));
     }
 
     /// `align`: 0 left, 1 center, 2 right.
@@ -621,7 +643,7 @@ impl<'a> Pen<'a> {
     fn hit(&mut self, item: Item, label: &str, tooltip: bool, x: f32, y: f32, width: f32, height: f32) {
         self.hits.push(Hit { item, area: rect(x, y, width, height), in_page: false, label: label.into(), tooltip });
         if self.selected == Some(item) {
-            self.fill(x, y, width, height, 4.0, self.colors.hover);
+            self.fill(x, y, width, height, BUTTON_RADIUS, self.colors.hover);
         }
     }
 
@@ -642,7 +664,7 @@ impl<'a> Pen<'a> {
     fn choice(&mut self, item: Item, label: &str, x: f32, y: f32, current: bool) {
         self.hit(item, label, false, x, y, 88.0, 32.0);
         if current {
-            self.fill(x, y, 88.0, 32.0, 4.0, self.colors.accent);
+            self.fill(x, y, 88.0, 32.0, BUTTON_RADIUS, self.colors.accent);
         }
         let color = if current { self.colors.on_accent } else { self.colors.text };
         self.text(label, &self.fonts.regular, color, x, y, 88.0, 32.0, 1);
@@ -708,7 +730,7 @@ impl<'a> Pen<'a> {
             self.pin_hit(game, card, top, rotator);
             let on_pin = self.selected == Some(Item::Pin(card.index));
             if on_pin {
-                self.fill(pin_x, y, 28.0, 24.0, 4.0, self.colors.hover);
+                self.fill(pin_x, y, 28.0, 24.0, BUTTON_RADIUS, self.colors.hover);
             }
             if pinned || hover {
                 let icon = if pinned && on_pin { ICON_UNPIN } else { ICON_PIN };
@@ -740,7 +762,7 @@ impl<'a> Pen<'a> {
     fn team_glow(&self, tint: u32, y: f32, height: f32, from_right: bool) {
         let alpha = color::tint_alpha(self.dark) << 24;
         let area = self.area(PADDING, y, INNER, height);
-        self.canvas.glow_from_edge(area, 4.0 * self.s, area.Width * 0.48, alpha | tint, from_right);
+        self.canvas.glow_from_edge(area, CARD_RADIUS.min(height / 3.0) * self.s, area.Width * 0.48, alpha | tint, from_right);
     }
 
     /// In a live game, the leading team's color at its edge of the card.
@@ -757,7 +779,7 @@ impl<'a> Pen<'a> {
 
     fn light(&self, level: u8, x: f32, y: f32, width: f32, height: f32) {
         if level > 0 {
-            self.fill(x, y, width, height, 4.0, glow(self.colors.accent, level));
+            self.fill(x, y, width, height, BUTTON_RADIUS, glow(self.colors.accent, level));
         }
     }
 
@@ -953,7 +975,7 @@ impl<'a> Pen<'a> {
             self.card(x, y, width, height, self.selected == Some(item));
             if favorite {
                 let area = self.area(x + 1.0, y + 1.0, width - 2.0, height - 2.0);
-                self.canvas.outline(area, 4.0 * self.s, 2.0 * self.s, self.colors.accent);
+                self.canvas.outline(area, (CARD_RADIUS - 1.0) * self.s, 2.0 * self.s, self.colors.accent);
             }
             self.logo(Some(&teams::logo_url(abbreviation, self.dark)), x + (width - logo::WIDTH) / 2.0, y + 5.0);
             let color = if favorite { self.colors.text } else { self.colors.soft };

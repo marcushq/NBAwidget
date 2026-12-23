@@ -22,7 +22,6 @@ use std::sync::atomic::Ordering::Relaxed;
 use std::sync::mpsc::Sender;
 use std::time::{Duration, Instant};
 use windows_sys::Win32::Foundation::*;
-use windows_sys::Win32::Graphics::Gdi::ValidateRect;
 use windows_sys::Win32::System::Threading::CreateMutexW;
 use windows_sys::Win32::UI::Accessibility::{SetWinEventHook, HWINEVENTHOOK};
 use windows_sys::Win32::UI::Controls::WM_MOUSELEAVE;
@@ -68,7 +67,6 @@ enum Event {
     GamesClick(i32, i32),
     GamesScroll(f32),
     GamesKey { key: VIRTUAL_KEY, shift: bool, control: bool },
-    GamesPaint,
     WidgetHover(bool),
 }
 
@@ -369,11 +367,6 @@ impl App {
                         games.select_vertically(if key == VK_UP { -1.0 } else { 1.0 });
                         self.draw_games();
                     }
-                }
-            }
-            Event::GamesPaint => {
-                if let Some(games) = &self.games {
-                    games.paint();
                 }
             }
             Event::WidgetHover(hover) => {
@@ -781,11 +774,6 @@ unsafe extern "system" fn widget_procedure(window: HWND, message: u32, wparam: W
 
 unsafe extern "system" fn games_procedure(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     match message {
-        WM_PAINT => {
-            unsafe { ValidateRect(window, null()) };
-            dispatch(Event::GamesPaint);
-        }
-        WM_ERASEBKGND => return 1,
         WM_ACTIVATE if wparam & 0xFFFF == WA_INACTIVE as usize => dispatch(Event::GamesClosedByClickAway(window)),
         WM_MOUSEMOVE => {
             track_leaving(window);
