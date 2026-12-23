@@ -5,8 +5,8 @@ use super::logos::Logos;
 use super::util::{now, to_local};
 use nbacore::{game::Game, logo};
 
-/// The orange of the ball in the tray.
-pub const ACCENT: u32 = 0xFFFF_8C00;
+/// Windows' own blue on dark backgrounds, whatever color the user has chosen there.
+pub const ACCENT: u32 = 0xFF60_CDFF;
 
 /// Everything that decides how the widget looks. It is only drawn again when this changes.
 #[derive(Clone, PartialEq)]

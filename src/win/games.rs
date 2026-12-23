@@ -819,7 +819,7 @@ impl Pen<'_> {
     fn pill(&self, state: State, status: &str, x: f32, y: f32, align: i32) {
         let (color, back) = match state {
             State::Live => (LIVE, 0x33FF_5050),
-            State::Scheduled => (ACCENT, 0x29FF_8C00),
+            State::Scheduled => (ACCENT, 0x2960_CDFF),
             State::Finished => (SOFT, 0x1AFF_FFFF),
         };
         let dot = if state == State::Live { 10.0 } else { 0.0 };
