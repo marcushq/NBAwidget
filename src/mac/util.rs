@@ -58,7 +58,7 @@ pub fn library(folder: &str) -> PathBuf {
 /// Opens the program at login, through a file that launchd reads. The file is the single source of truth.
 pub mod autostart {
     use super::*;
-    const NAME: &str = if nbacore::brand::PUBLIC { "io.github.hoopsbar" } else { "io.github.nbawidget" };
+    const NAME: &str = if nbacore::brand::PUBLIC { "io.github.balltaskbar" } else { "io.github.nbawidget" };
 
     fn file() -> PathBuf {
         library("LaunchAgents").join(format!("{NAME}.plist"))

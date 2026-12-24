@@ -27,7 +27,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
 const WM_APP_EVENT: u32 = WM_APP + 1;
 pub const WM_APP_TRAY: u32 = WM_APP + 3;
-const CLASS: &str = if brand::PUBLIC { "HoopsBar.Taskbar" } else { "NbaWidget.Taskbar" };
+const CLASS: &str = if brand::PUBLIC { "BallTaskbar.Taskbar" } else { "NbaWidget.Taskbar" };
 const PLACE_TIMER: usize = 1;
 const PANEL_TIMER: usize = 2;
 const BUTTONS_TIMER: usize = 3;

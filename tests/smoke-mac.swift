@@ -5,9 +5,9 @@ import ApplicationServices
 
 guard ProcessInfo.processInfo.environment["CI"] != nil else { fatalError("This changes user settings; it is meant for CI only.") }
 let home = FileManager.default.homeDirectoryForCurrentUser.path
-// The edition to test: NbaWidget, or HoopsBar without logos.
+// The edition to test: NbaWidget, or BallTaskbar without logos.
 let id = ProcessInfo.processInfo.environment["APP_ID"] ?? "NbaWidget"
-let name = id == "HoopsBar" ? "Hoops Bar" : "NBA Widget"
+let name = id == "BallTaskbar" ? "BallTaskbar" : "NBA Widget"
 let settingsFile = home + "/Library/Application Support/\(id)/settings.json"
 let agent = home + "/Library/LaunchAgents/io.github.\(id.lowercased()).plist"
 var app = Process()
@@ -262,5 +262,5 @@ click(CGPoint(x: panel()!.minX - 10, y: panel()!.midY))
 waitFor("a click right beside the glass closes it") { panel() == nil }
 if !app.isRunning { fail("the program still runs") }
 app.terminate()
-if id == "HoopsBar" && FileManager.default.fileExists(atPath: home + "/Library/Caches/HoopsBar/logos") { fail("no logos are downloaded") }
+if id == "BallTaskbar" && FileManager.default.fileExists(atPath: home + "/Library/Caches/BallTaskbar/logos") { fail("no logos are downloaded") }
 say("DONE")

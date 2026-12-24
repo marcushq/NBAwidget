@@ -4,7 +4,7 @@ Tỉ số NBA trực tiếp trên taskbar Windows 10/11 và thanh menu macOS 11 
 
 ## Dùng thử trên Windows
 
-Tải `HoopsBar-windows.zip` ở mục [Releases](../../releases/latest), giải nén rồi chạy `HoopsBar.exe` (không cần cài gì thêm). Hoops Bar là bản phát hành công khai, không có logo đội; hướng dẫn dưới đây đúng cho cả hai bản, riêng thư mục lưu có tên `HoopsBar` thay cho `NbaWidget`.
+Tải `BallTaskbar-windows.zip` ở mục [Releases](../../releases/latest), giải nén rồi chạy `BallTaskbar.exe` (không cần cài gì thêm). BallTaskbar là bản phát hành công khai, không có logo đội; hướng dẫn dưới đây đúng cho cả hai bản, riêng thư mục lưu có tên `BallTaskbar` thay cho `NbaWidget`.
 
 File chưa ký số nên SmartScreen có thể cảnh báo. Trước khi giải nén, bấm phải vào file zip → Properties → đánh dấu **Unblock**; hoặc bấm More info → Run anyway.
 
@@ -21,7 +21,7 @@ Bản có logo: logo đội được tải từ ESPN một lần rồi lưu ở 
 
 ## Dùng thử trên macOS
 
-Tải `HoopsBar-mac.zip` ở mục [Releases](../../releases/latest), giải nén, kéo **Hoops Bar** vào thư mục Ứng dụng (Applications) rồi mở. App chưa được Apple xác nhận nên lần đầu bị chặn: vào Cài đặt hệ thống → Quyền riêng tư & Bảo mật, kéo xuống cuối, bấm "Vẫn mở" (Open Anyway).
+Tải `BallTaskbar-mac.zip` ở mục [Releases](../../releases/latest), giải nén, kéo **BallTaskbar** vào thư mục Ứng dụng (Applications) rồi mở. App chưa được Apple xác nhận nên lần đầu bị chặn: vào Cài đặt hệ thống → Quyền riêng tư & Bảo mật, kéo xuống cuối, bấm "Vẫn mở" (Open Anyway).
 
 - Tỉ số nằm trên thanh menu, không có icon ở Dock. Bấm trái mở bảng, bấm phải mở menu. Giữ ⌘ rồi kéo để đổi chỗ.
 - Bảng, bàn phím và cách theo dõi giống bản Windows. Không có lăn chuột đổi trận trên thanh menu.
@@ -39,7 +39,7 @@ mac/bundle.sh                                           # tạo app cho cả hai
 ```
 
 - `src/lib.rs` và các file nó khai báo: đọc API, nhịp cập nhật, chọn trận hiển thị, cài đặt. Không phụ thuộc hệ điều hành nên test được.
-- `src/brand.rs`: hai phiên bản. Mặc định là NBA Widget có logo đội; `--features public` (hoặc `mac/bundle.sh public`) tạo **Hoops Bar**, bản để đăng công khai: tên khác, không tải logo, thay bằng nhãn màu đội.
+- `src/brand.rs`: hai phiên bản. Mặc định là NBA Widget có logo đội; `--features public` (hoặc `mac/bundle.sh public`) tạo **BallTaskbar**, bản để đăng công khai: tên khác, không tải logo, thay bằng nhãn màu đội.
 - `src/app.rs`, `panel.rs`, `logos.rs`, `worker.rs`: trạng thái app, bảng, logo, luồng mạng. Dùng chung cho cả hai hệ.
 - `src/win/`: taskbar, icon khay, cửa sổ, mạng (WinHTTP), vẽ (GDI+).
 - `src/mac/`: thanh menu, cửa sổ, mạng (NSURLSession), vẽ (Core Graphics, Core Text).

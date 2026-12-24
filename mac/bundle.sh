@@ -1,11 +1,11 @@
 #!/bin/bash
 # Builds "NBA Widget.app" for both kinds of Macs, on a Mac: mac/bundle.sh
-# With "public" after it: "Hoops Bar.app", the edition without logos; see src/brand.rs.
+# With "public" after it: "BallTaskbar.app", the edition without logos; see src/brand.rs.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export MACOSX_DEPLOYMENT_TARGET=11.0
 name="NBA Widget" id=NbaWidget features=""
-if [ "${1:-}" = public ]; then name="Hoops Bar" id=HoopsBar features="--features public"; fi
+if [ "${1:-}" = public ]; then name="BallTaskbar" id=BallTaskbar features="--features public"; fi
 targets="aarch64-apple-darwin x86_64-apple-darwin"
 for target in $targets; do cargo build --release --locked --target "$target" $features; done
 app="target/mac/$name.app"

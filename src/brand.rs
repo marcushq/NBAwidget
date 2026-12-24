@@ -3,6 +3,6 @@
 //! With names of their own for files and windows, both can run side by side.
 
 pub const PUBLIC: bool = cfg!(feature = "public");
-pub const NAME: &str = if PUBLIC { "Hoops Bar" } else { "NBA Widget" };
+pub const NAME: &str = if PUBLIC { "BallTaskbar" } else { "NBA Widget" };
 /// For files, folders, windows and the like.
-pub const ID: &str = if PUBLIC { "HoopsBar" } else { "NbaWidget" };
+pub const ID: &str = if PUBLIC { "BallTaskbar" } else { "NbaWidget" };

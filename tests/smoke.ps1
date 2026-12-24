@@ -23,9 +23,9 @@ public static class W {
   [DllImport("user32.dll")] public static extern void mouse_event(uint flags, int x, int y, int data, IntPtr extra);
 }
 '@
-# The edition to test: NbaWidget, or HoopsBar without logos.
+# The edition to test: NbaWidget, or BallTaskbar without logos.
 $id = if ($env:APP_ID) { $env:APP_ID } else { 'NbaWidget' }
-$public = $id -eq 'HoopsBar'
+$public = $id -eq 'BallTaskbar'
 $settingsFile = "$env:APPDATA\$id\settings.json"
 $logoFolder = "$env:LOCALAPPDATA\$id\logos"
 $themeKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'

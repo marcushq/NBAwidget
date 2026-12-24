@@ -30,7 +30,7 @@ jobs:
       matrix: # both editions; see src/brand.rs
         include:
           - { app: NbaWidget, features: '' }
-          - { app: HoopsBar, features: public }
+          - { app: BallTaskbar, features: public }
     env:
       APP_ID: ${{ matrix.app }}
     steps:
@@ -50,7 +50,7 @@ jobs:
       matrix: # both editions; see src/brand.rs
         include:
           - { app: NbaWidget, features: '' }
-          - { app: HoopsBar, features: public }
+          - { app: BallTaskbar, features: public }
     env:
       APP_ID: ${{ matrix.app }}
     steps:
