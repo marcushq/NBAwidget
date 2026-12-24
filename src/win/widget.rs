@@ -4,7 +4,7 @@ use super::gfx::{rect, Canvas, Fonts};
 use crate::logos::Logos;
 use crate::panel::{glow, ACCENT};
 use super::util::{now, to_local};
-use nbacore::{game::Game, logo};
+use nbacore::{brand, color, game::Game, logo, teams};
 
 /// Everything that decides how the widget looks. It is only drawn again when this changes.
 #[derive(Clone, PartialEq)]
@@ -124,13 +124,24 @@ pub fn draw(look: &Look, fonts: &Fonts, logos: &Logos) -> Canvas {
     let least = if scheduled { 0.0 } else { 56.0 * s };
     let status_width = if show_status { (fonts.width(status, &fonts.widget) + 1.0).max(least) + 4.0 * s } else { 0.0 };
 
-    let logo = if look.detail == Detail::Full { (logo::WIDTH * s).round() + 2.0 * s } else { 0.0 };
+    // The public edition has a stripe in the team's color instead of its logo.
+    let logo = match look.detail {
+        Detail::Full if brand::PUBLIC => 9.0 * s,
+        Detail::Full => (logo::WIDTH * s).round() + 2.0 * s,
+        _ => 0.0,
+    };
     let total = 10.0 * s + logo + away_name_width + away_score_width + 2.0 * gap + separator_width
         + home_score_width + home_name_width + 6.0 * s + logo + status_width + 10.0 * s;
     let canvas = blank(total, look);
 
     let mut x = 10.0 * s;
     let image = |x: f32, side: &Side| {
+        if brand::PUBLIC && logo > 0.0 {
+            if let Some((color, _)) = teams::colors(&side.name).and_then(|colors| color::badge(colors)) {
+                canvas.round_rect(rect(x, height / 2.0 - 8.0 * s, 4.0 * s, 16.0 * s), 2.0 * s, color, None);
+            }
+            return;
+        }
         if let Some(image) = logos.ready(side.logo.as_deref()).filter(|_| logo > 0.0) {
             canvas.logo(image, x, (height - logo::HEIGHT * s) / 2.0, s);
         }
@@ -158,7 +169,7 @@ pub fn draw(look: &Look, fonts: &Fonts, logos: &Logos) -> Canvas {
     x += home_score_width;
     text(x, home_name_width, &home.name, font(home), strong, 0);
     x += home_name_width + if logo > 0.0 { 2.0 * s } else { 0.0 };
-    image(x, home);
+    image(if brand::PUBLIC { x + 3.0 * s } else { x }, home);
     x += logo + if logo > 0.0 { 4.0 * s } else { 6.0 * s };
     if show_status {
         text(x + 4.0 * s, status_width - 4.0 * s, status, &fonts.widget, soft, 0);

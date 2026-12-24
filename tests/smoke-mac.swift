@@ -5,10 +5,13 @@ import ApplicationServices
 
 guard ProcessInfo.processInfo.environment["CI"] != nil else { fatalError("This changes user settings; it is meant for CI only.") }
 let home = FileManager.default.homeDirectoryForCurrentUser.path
-let settingsFile = home + "/Library/Application Support/NbaWidget/settings.json"
-let agent = home + "/Library/LaunchAgents/io.github.nbawidget.plist"
+// The edition to test: NbaWidget, or HoopsBar without logos.
+let id = ProcessInfo.processInfo.environment["APP_ID"] ?? "NbaWidget"
+let name = id == "HoopsBar" ? "Hoops Bar" : "NBA Widget"
+let settingsFile = home + "/Library/Application Support/\(id)/settings.json"
+let agent = home + "/Library/LaunchAgents/io.github.\(id.lowercased()).plist"
 var app = Process()
-app.executableURL = URL(fileURLWithPath: "target/mac/NBA Widget.app/Contents/MacOS/NbaWidget")
+app.executableURL = URL(fileURLWithPath: "target/mac/\(name).app/Contents/MacOS/\(id)")
 
 @discardableResult func run(_ path: String, _ arguments: [String]) -> String {
     let process = Process(), pipe = Pipe()
@@ -184,7 +187,7 @@ let long = itemPlace().width
 clickPanel(180, 384)
 waitFor("the item can be made shorter") { settings()["Compact"] as? Bool == true && itemPlace().width < long }
 clickPanel(180, 428)
-waitFor("the login item is written") { (try? String(contentsOfFile: agent, encoding: .utf8))?.contains("NbaWidget</string>") == true }
+waitFor("the login item is written") { (try? String(contentsOfFile: agent, encoding: .utf8))?.contains("\(id)</string>") == true }
 if !run("/usr/bin/plutil", ["-lint", agent]).contains("OK") { fail("the login item is valid") }
 pause(1)
 shot("settings")
@@ -259,4 +262,5 @@ click(CGPoint(x: panel()!.minX - 10, y: panel()!.midY))
 waitFor("a click right beside the glass closes it") { panel() == nil }
 if !app.isRunning { fail("the program still runs") }
 app.terminate()
+if id == "HoopsBar" && FileManager.default.fileExists(atPath: home + "/Library/Caches/HoopsBar/logos") { fail("no logos are downloaded") }
 say("DONE")

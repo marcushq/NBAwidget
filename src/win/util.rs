@@ -41,7 +41,7 @@ pub fn point(lparam: LPARAM) -> (i32, i32) {
 }
 
 pub fn message_box(text: &str) {
-    unsafe { MessageBoxW(null_mut(), wide(text).as_ptr(), wide("NBA Widget").as_ptr(), MB_ICONWARNING) };
+    unsafe { MessageBoxW(null_mut(), wide(text).as_ptr(), wide(nbacore::brand::NAME).as_ptr(), MB_ICONWARNING) };
 }
 
 fn local(time: &SYSTEMTIME) -> LocalTime {
@@ -123,7 +123,7 @@ pub fn allow_dark_menus() {
 pub mod autostart {
     use super::*;
     const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
-    const NAME: &str = "NbaWidget";
+    const NAME: &str = nbacore::brand::ID;
 
     pub fn is_enabled() -> bool {
         unsafe {

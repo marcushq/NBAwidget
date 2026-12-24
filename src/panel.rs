@@ -12,7 +12,7 @@ use nbacore::game::{Game, LocalTime, State, Team};
 use nbacore::hover::Hover;
 use nbacore::slate::Slate;
 use nbacore::standings::Row;
-use nbacore::{color, logo, teams};
+use nbacore::{brand, color, logo, teams};
 use std::time::{Duration, Instant};
 const WIDTH: f32 = 380.0;
 const HEIGHT: f32 = 560.0;
@@ -644,7 +644,19 @@ impl Pen<'_> {
         }
     }
 
-    fn logo(&mut self, url: Option<&str>, x: f32, y: f32) {
+    /// The team's logo. The public edition has a badge instead: with the team's letters, unless they stand beside it.
+    fn logo(&mut self, url: Option<&str>, abbreviation: &str, lettered: bool, x: f32, y: f32) {
+        if brand::PUBLIC {
+            let Some((color, text)) = teams::colors(abbreviation).and_then(|colors| color::badge(colors)) else { return };
+            let (width, height) = if lettered { (28.0, 17.0) } else { (14.0, 14.0) };
+            let (x, y) = (x + (logo::WIDTH - width) / 2.0, y + (logo::HEIGHT - height) / 2.0);
+            self.canvas.round_rect(self.area(x, y, width, height), 5.0 * self.s, color, None);
+            if lettered {
+                let letters = &abbreviation[..abbreviation.len().min(3)]; // "UTAH" is too long
+                self.text(letters, &self.fonts.badge, text, x, y, width, height, 1);
+            }
+            return;
+        }
         self.logos.load(url, self.s);
         if let Some(image) = self.logos.ready(url) {
             self.canvas.logo(image, x * self.s, y * self.s, self.s);
@@ -793,7 +805,7 @@ impl Pen<'_> {
         for (index, team) in [&game.away, &game.home].into_iter().enumerate() {
             let (strong, color) = strength[index];
             let y = y + (GAME_ROW - 2.0 * LINE) / 2.0 + index as f32 * LINE;
-            self.logo(team.logo_url(true).as_deref(), LEFT - 3.0, y + (LINE - logo::HEIGHT) / 2.0);
+            self.logo(team.logo_url(true).as_deref(), &team.abbreviation, true, LEFT - 3.0, y + (LINE - logo::HEIGHT) / 2.0);
             let font = if strong { &self.fonts.medium } else { &self.fonts.regular };
             self.text(team.nickname(), font, color, LEFT + 32.0, y, SCORES - LEFT - 80.0, LINE, 0);
             if slate.is_followed(team) {
@@ -819,7 +831,7 @@ impl Pen<'_> {
             let ((strong, color), home) = (strength[index], index == 1);
             let place = |x: f32, width: f32| if home { RIGHT - x - width } else { LEFT + x };
             let align = if home { 2 } else { 0 };
-            self.logo(team.logo_url(true).as_deref(), place(-3.0, logo::WIDTH), y + 12.0);
+            self.logo(team.logo_url(true).as_deref(), &team.abbreviation, true, place(-3.0, logo::WIDTH), y + 12.0);
             let font = if strong { &self.fonts.heading } else { &self.fonts.plain_heading };
             self.text(team.nickname(), font, color, place(32.0, 134.0), y + 12.0, 134.0, 24.0, align);
             if slate.is_followed(team) {
@@ -918,7 +930,7 @@ impl Pen<'_> {
         }
         for (line, team) in [&game.away, &game.home].into_iter().enumerate() {
             let y = top + 26.0 + line as f32 * 28.0;
-            self.logo(team.logo_url(true).as_deref(), LEFT - 3.0, y + 2.0);
+            self.logo(team.logo_url(true).as_deref(), &team.abbreviation, false, LEFT - 3.0, y + 2.0);
             self.text(&team.abbreviation, &self.fonts.regular, TEXT, LEFT + 30.0, y, 44.0, 28.0, 0);
         }
     }
@@ -1035,7 +1047,7 @@ impl Pen<'_> {
                 self.fill(PADDING + 2.0, y, INNER - 4.0, ROW, BUTTON_RADIUS, HOVER);
             }
             self.text(&(index + 1).to_string(), &self.fonts.small, SOFT, PADDING + 3.0, y, 17.0, ROW, 2);
-            self.logo(row.team.logo_url(true).as_deref(), PADDING + 23.0, y + 8.0);
+            self.logo(row.team.logo_url(true).as_deref(), &row.team.abbreviation, true, PADDING + 23.0, y + 8.0);
             let room = WINS - self.width(&row.record, &self.fonts.regular) - 2.0 - NAME - if followed { 18.0 } else { 0.0 };
             let name = row.team.display_name();
             // Slightly smaller than other text, so that even "Minnesota Timberwolves" fits.
@@ -1063,7 +1075,7 @@ impl Pen<'_> {
             let label = if on { format!("{name}, đang theo dõi") } else { name.to_string() };
             self.page_hit(item, &label, true, rect(x, y, width, height));
             self.card(x, y, width, height, self.hover.level(item));
-            self.logo(Some(&teams::logo_url(abbreviation, true)), x + (width - logo::WIDTH) / 2.0, y + 5.0);
+            self.logo(Some(&teams::logo_url(abbreviation, true)), abbreviation, false, x + (width - logo::WIDTH) / 2.0, y + 5.0);
             self.text(abbreviation, &self.fonts.small, TEXT, x, y + 28.0, width, 16.0, 1);
             if on {
                 self.star(x + width - 16.0, y + 2.0, 16.0);

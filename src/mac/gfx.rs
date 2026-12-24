@@ -48,6 +48,8 @@ pub struct Fonts {
     pub score: Font,
     /// The score of a large game.
     pub display: Font,
+    /// The letters on a badge.
+    pub badge: Font,
     /// Slightly smaller than regular text.
     pub widget: Font,
     pub icon: Font,
@@ -77,6 +79,7 @@ impl Fonts {
             plain_heading: font(&text, 16.0),
             score: font(&digits, 19.0),
             display: font(&digits, 32.0),
+            badge: font(&strong, 10.0),
             widget: font(&text, 13.0),
             icon: Font::Icon(16.0 * scale),
             tiny_icon: Font::Icon(12.0 * scale),

@@ -7,7 +7,7 @@ use std::path::PathBuf;
 pub fn message_box(text: &str) {
     let Some(mtm) = MainThreadMarker::new() else { return };
     let alert = NSAlert::new(mtm);
-    alert.setMessageText(&NSString::from_str("NBA Widget"));
+    alert.setMessageText(&NSString::from_str(nbacore::brand::NAME));
     alert.setInformativeText(&NSString::from_str(text));
     alert.runModal();
 }
@@ -58,7 +58,7 @@ pub fn library(folder: &str) -> PathBuf {
 /// Opens the program at login, through a file that launchd reads. The file is the single source of truth.
 pub mod autostart {
     use super::*;
-    const NAME: &str = "io.github.nbawidget";
+    const NAME: &str = if nbacore::brand::PUBLIC { "io.github.hoopsbar" } else { "io.github.nbawidget" };
 
     fn file() -> PathBuf {
         library("LaunchAgents").join(format!("{NAME}.plist"))

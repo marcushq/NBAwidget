@@ -1,5 +1,6 @@
 use crate::platform::gfx::Image;
 use crate::worker::Job;
+use nbacore::brand;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::mpsc::Sender;
@@ -31,7 +32,7 @@ impl Logos {
 
     /// Makes the logo available to `ready` if possible; otherwise starts fetching it.
     pub fn load(&mut self, url: Option<&str>, scale: f32) {
-        let Some(url) = url else { return };
+        let Some(url) = url.filter(|_| !brand::PUBLIC) else { return };
         if scale != self.scale {
             self.clear();
             self.scale = scale;

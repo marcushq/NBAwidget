@@ -1,6 +1,6 @@
 [package]
 name = "nbawidget"
-version = "0.12.0"
+version = "0.13.0"
 edition = "2021"
 publish = false
 
@@ -11,6 +11,9 @@ path = "src/lib.rs"
 [[bin]]
 name = "NbaWidget"
 path = "src/main.rs"
+
+[features]
+public = [] # another name and no logos; see src/brand.rs
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }

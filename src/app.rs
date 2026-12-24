@@ -7,6 +7,7 @@ use crate::platform::shell::{Shell, ShellEvent};
 use crate::platform::util::*;
 use crate::platform::AUTOSTART_FAILED;
 use crate::worker::{Day, DetailsResult, Job, Next, Scores, StandingsResult, WANTED_DAY};
+use nbacore::brand;
 use nbacore::days;
 use nbacore::details::Details;
 use nbacore::flash::Flashes;
@@ -513,7 +514,7 @@ impl App {
                 autostart: autostart::is_enabled(),
             };
             message = "";
-            title = "Cài đặt NBA Widget".to_string();
+            title = format!("Cài đặt {}", brand::NAME);
         } else if let Page::Standings { west } = self.page {
             let rows = self.standings.as_ref().map_or(&[][..], |s| if west { &s.west } else { &s.east });
             page = panel::Page::Standings { rows, west };
@@ -767,7 +768,7 @@ impl App {
 
     fn update_tray(&mut self) {
         let live = self.slate.games().iter().filter(|g| g.state == State::Live).count();
-        let mut tip = format!("NBA Widget: {live} trận đang đấu\nCập nhật {}", self.updated);
+        let mut tip = format!("{}: {live} trận đang đấu\nCập nhật {}", brand::NAME, self.updated);
         if let Some(error) = &self.error {
             tip += &format!("\nLỗi: {error}");
         }

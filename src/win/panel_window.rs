@@ -12,7 +12,7 @@ use windows_sys::Win32::Graphics::Dwm::DwmFlush;
 use windows_sys::Win32::UI::Controls::*;
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
-pub const CLASS: &str = "NbaWidget.Games";
+pub const CLASS: &str = if nbacore::brand::PUBLIC { "HoopsBar.Games" } else { "NbaWidget.Games" };
 /// Distance to the taskbar and the screen's edges.
 const GAP: f32 = 12.0;
 

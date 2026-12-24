@@ -4,6 +4,7 @@ use super::util::{autostart, library};
 use crate::app::{self, dispatch, App, Command, Event, Timer, Widget};
 use crate::worker::{self, Job};
 use block2::RcBlock;
+use nbacore::brand;
 use nbacore::game::Team;
 use nbacore::settings::Settings;
 use objc2::rc::Retained;
@@ -98,7 +99,7 @@ pub fn run() {
     let _awake = NSProcessInfo::processInfo().beginActivityWithOptions_reason(
         NSActivityOptions::UserInitiatedAllowingIdleSystemSleep, ns_string!("Live scores"));
 
-    let folder = library("Application Support").join("NbaWidget");
+    let folder = library("Application Support").join(brand::ID);
     let settings_path = folder.join("settings.json");
     let settings = Settings::load(&settings_path);
     autostart::refresh_path();
@@ -117,7 +118,7 @@ pub fn run() {
         button.sendActionOn(NSEventMask::LeftMouseUp | NSEventMask::RightMouseUp);
     }
     // The user can drag it to another place, which the Mac then remembers.
-    shell.item.setAutosaveName(Some(ns_string!("NbaWidget")));
+    shell.item.setAutosaveName(Some(&NSString::from_str(brand::ID)));
 
     let woke = RcBlock::new(|_: NonNull<NSNotification>| dispatch(Event::Resumed));
     // SAFETY: the block takes what this method hands out. It is meant to stay for good.
@@ -127,7 +128,7 @@ pub fn run() {
     };
 
     let jobs = worker::start(Poster);
-    app::set(Some(App::new(shell, settings, settings_path, library("Caches").join("NbaWidget").join("logos"), jobs)));
+    app::set(Some(App::new(shell, settings, settings_path, library("Caches").join(brand::ID).join("logos"), jobs)));
     dispatch(Event::Command(Command::Refresh));
     program.run();
 }

@@ -52,6 +52,8 @@ pub struct Fonts {
     pub score: Font,
     /// The score of a large game.
     pub display: Font,
+    /// The letters on a badge.
+    pub badge: Font,
     /// On the taskbar.
     pub widget: Font,
     pub strong_widget: Font,
@@ -102,6 +104,7 @@ impl Fonts {
             let text = own_family("NBA Widget Text", &["Segoe UI"]);
             let strong = own_family("NBA Widget Strong", &["Segoe UI"]);
             let digits = own_family("NBA Widget Score", &["Bahnschrift Condensed", "Segoe UI"]);
+            let badge = font(strong, 10.0);
             let icons = family(&["Segoe Fluent Icons", "Segoe MDL2 Assets"]);
             let (regular, small, medium) = (font(text, 14.0), font(text, 12.0), font(strong, 14.0));
             let (heading, plain_heading) = (font(strong, 16.0), font(text, 16.0));
@@ -118,7 +121,7 @@ impl Fonts {
             GdipSetStringFormatFlags(format, NO_WRAP);
             GdipSetStringFormatLineAlign(format, 1); // centered vertically
             Fonts {
-                scale, regular, medium, small, heading, plain_heading, score, display, widget, strong_widget, widget_score, icon, tiny_icon,
+                scale, regular, medium, small, heading, plain_heading, score, display, badge, widget, strong_widget, widget_score, icon, tiny_icon,
                 own, format, measuring: Canvas::new(1, 1),
             }
         }

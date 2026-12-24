@@ -39,6 +39,7 @@ mac/bundle.sh                                           # tạo app cho cả hai
 ```
 
 - `src/lib.rs` và các file nó khai báo: đọc API, nhịp cập nhật, chọn trận hiển thị, cài đặt. Không phụ thuộc hệ điều hành nên test được.
+- `src/brand.rs`: hai phiên bản. Mặc định là NBA Widget có logo đội; `--features public` (hoặc `mac/bundle.sh public`) tạo **Hoops Bar**, bản để đăng công khai: tên khác, không tải logo, thay bằng nhãn màu đội.
 - `src/app.rs`, `panel.rs`, `logos.rs`, `worker.rs`: trạng thái app, bảng, logo, luồng mạng. Dùng chung cho cả hai hệ.
 - `src/win/`: taskbar, icon khay, cửa sổ, mạng (WinHTTP), vẽ (GDI+).
 - `src/mac/`: thanh menu, cửa sổ, mạng (NSURLSession), vẽ (Core Graphics, Core Text).

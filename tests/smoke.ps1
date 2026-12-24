@@ -23,8 +23,11 @@ public static class W {
   [DllImport("user32.dll")] public static extern void mouse_event(uint flags, int x, int y, int data, IntPtr extra);
 }
 '@
-$settingsFile = "$env:APPDATA\NbaWidget\settings.json"
-$logoFolder = "$env:LOCALAPPDATA\NbaWidget\logos"
+# The edition to test: NbaWidget, or HoopsBar without logos.
+$id = if ($env:APP_ID) { $env:APP_ID } else { 'NbaWidget' }
+$public = $id -eq 'HoopsBar'
+$settingsFile = "$env:APPDATA\$id\settings.json"
+$logoFolder = "$env:LOCALAPPDATA\$id\logos"
 $themeKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'
 $runKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
 $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
@@ -97,11 +100,11 @@ function AssertColorMatches($what) {
   }
 }
 
-$games = 'NbaWidget.Games'; $widget = 'NbaWidget.Taskbar'
+$games = "$id.Games"; $widget = "$id.Taskbar"
 $app = $null
 try {
   if ($Part -eq 'real') {
-  $app = Start-Process publish/NbaWidget.exe -PassThru
+  $app = Start-Process publish/$id.exe -PassThru
   WaitFor 'widget appears' { Shown $widget }
   Start-Sleep 6 # first scores
   $bar = Rect ([W]::FindWindow('Shell_TrayWnd', [NullString]::Value))
@@ -139,7 +142,12 @@ try {
     AssertSamePlace 'open game'
     ClickPanel 60 96
     Start-Sleep 1
-    WaitFor 'logos are downloaded' { @(Get-ChildItem $logoFolder -Filter '*.png' -ErrorAction Ignore).Count -ge 2 }
+    if ($public) {
+      if (Test-Path $logoFolder) { throw 'The public edition downloads logos' }
+      'OK: no logos are downloaded'
+    } else {
+      WaitFor 'logos are downloaded' { @(Get-ChildItem $logoFolder -Filter '*.png' -ErrorAction Ignore).Count -ge 2 }
+    }
   }
   Shot 'games'
   # Browse the days.
@@ -205,9 +213,9 @@ try {
   ClickPanel 99 228 # Los Angeles Lakers
   WaitFor 'favorite is saved' { (Test-Path $settingsFile) -and (Get-Content $settingsFile -Raw | ConvertFrom-Json).FavoriteTeams -contains 'LAL' }
   ClickPanel 180 428
-  WaitFor 'startup entry is written' { (Get-ItemProperty $runKey).NbaWidget -like '*NbaWidget.exe*' }
+  WaitFor 'startup entry is written' { (Get-ItemProperty $runKey).$id -like "*$id.exe*" }
   ClickPanel 180 428
-  WaitFor 'startup entry is removed' { -not (Get-ItemProperty $runKey).PSObject.Properties['NbaWidget'] }
+  WaitFor 'startup entry is removed' { -not (Get-ItemProperty $runKey).PSObject.Properties[$id] }
   ClickPanel 180 384
   WaitFor 'widget moves to the left' { (Rect (Find $widget)).Left -eq $bar.Left }
   Start-Sleep 2 # logos
@@ -220,7 +228,7 @@ try {
   WaitFor 'escape closes the window' { -not (Shown $games) }
 
   # Offline: the scores stay, marked as old, with a way to try again.
-  New-NetFirewallRule -DisplayName NbaWidgetTest -Direction Outbound -Program (Resolve-Path publish/NbaWidget.exe).Path -Action Block | Out-Null
+  New-NetFirewallRule -DisplayName NbaWidgetTest -Direction Outbound -Program (Resolve-Path publish/$id.exe).Path -Action Block | Out-Null
   Get-NetFirewallProfile | Where-Object Enabled -eq 'False' | Set-NetFirewallProfile -Enabled True
   ClickCenter (Rect (Find $widget))
   Start-Sleep 1
@@ -271,7 +279,7 @@ try {
   if ($used -gt 10) { throw 'Uses more than 10 MB' }
 
   Stop-Process -Id $app.Id; $app.WaitForExit()
-  $app = Start-Process publish/NbaWidget.exe -PassThru
+  $app = Start-Process publish/$id.exe -PassThru
   WaitFor 'settings survive a restart' { (Shown $widget) -and (Rect (Find $widget)).Left -eq $bar.Left }
   if ($app.HasExited) { throw 'Widget crashed' }
   exit 0 # the program is stopped below

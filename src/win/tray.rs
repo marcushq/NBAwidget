@@ -22,7 +22,7 @@ impl Tray {
         data.uCallbackMessage = WM_APP_TRAY;
         data.hIcon = Canvas::ball_icon(unsafe { GetSystemMetrics(SM_CXSMICON) });
         let mut tray = Tray { data, tip: String::new() };
-        tray.set_tip("NBA Widget");
+        tray.set_tip(nbacore::brand::NAME);
         tray.add();
         tray
     }

@@ -40,7 +40,7 @@ impl Client {
     pub fn new() -> Result<Client, String> {
         unsafe {
             let session = Handle::new(WinHttpOpen(
-                wide("NbaWidget/0.2").as_ptr(), WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, null(), null(), 0))?;
+                wide(nbacore::brand::ID).as_ptr(), WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, null(), null(), 0))?;
             WinHttpSetTimeouts(session.0, 10_000, 10_000, 10_000, 10_000);
             let all = WINHTTP_DECOMPRESSION_FLAG_GZIP | WINHTTP_DECOMPRESSION_FLAG_DEFLATE;
             WinHttpSetOption(session.0, WINHTTP_OPTION_DECOMPRESSION, (&all as *const u32).cast(), 4);

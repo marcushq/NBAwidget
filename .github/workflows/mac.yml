@@ -13,17 +13,25 @@ jobs:
   mac:
     runs-on: macos-latest
     timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix: # both editions; see src/brand.rs
+        include:
+          - { app: NbaWidget, features: '' }
+          - { app: HoopsBar, features: public }
+    env:
+      APP_ID: ${{ matrix.app }}
     steps:
       - uses: actions/checkout@v4
       - run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
-      - run: mac/bundle.sh
+      - run: mac/bundle.sh ${{ matrix.features }}
       # In the log too, because uploads fail when the artifact quota is full.
-      - run: base64 -i target/mac/NbaWidget-mac.zip | fold -w 60000 | sed 's/^/ZIP:/'
-      - run: cargo build --locked
+      - run: base64 -i target/mac/${{ matrix.app }}-mac.zip | fold -w 60000 | sed 's/^/ZIP:/'
+      - run: cargo build --locked --features "${{ matrix.features }}"
       - run: swiftc -o target/smoke tests/smoke-mac.swift && target/smoke
       - uses: actions/upload-artifact@v4
         continue-on-error: true
         with:
-          name: NbaWidget-mac
-          path: target/mac/NbaWidget-mac.zip
+          name: ${{ matrix.app }}-mac
+          path: target/mac/${{ matrix.app }}-mac.zip
           retention-days: 5

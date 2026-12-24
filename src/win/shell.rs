@@ -9,6 +9,7 @@ use super::util::*;
 use super::widget::{self, Content, Detail, Look};
 use crate::app::{self, dispatch, App, Command, Event, Key, Timer, Widget};
 use crate::worker::{self, Job};
+use nbacore::brand;
 use nbacore::hover::Hover;
 use nbacore::room;
 use nbacore::settings::{Settings, Side};
@@ -26,7 +27,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
 const WM_APP_EVENT: u32 = WM_APP + 1;
 pub const WM_APP_TRAY: u32 = WM_APP + 3;
-const CLASS: &str = "NbaWidget.Taskbar";
+const CLASS: &str = if brand::PUBLIC { "HoopsBar.Taskbar" } else { "NbaWidget.Taskbar" };
 const PLACE_TIMER: usize = 1;
 const PANEL_TIMER: usize = 2;
 const BUTTONS_TIMER: usize = 3;
@@ -89,7 +90,7 @@ impl Poster {
 
 pub fn run() {
     unsafe {
-        CreateMutexW(null(), 1, wide(r"Local\NbaWidget.SingleInstance").as_ptr());
+        CreateMutexW(null(), 1, wide(&format!(r"Local\{}.SingleInstance", brand::ID)).as_ptr());
         if GetLastError() == ERROR_ALREADY_EXISTS {
             return;
         }
@@ -100,11 +101,11 @@ pub fn run() {
         EXPLORER_STARTED.set(RegisterWindowMessageW(wide("TaskbarCreated").as_ptr()));
 
         let window = CreateWindowExW(WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
-            wide(CLASS).as_ptr(), wide("NBA Widget").as_ptr(), WS_POPUP, 0, 0, 0, 0, null_mut(), null_mut(), instance(), null());
+            wide(CLASS).as_ptr(), wide(brand::NAME).as_ptr(), WS_POPUP, 0, 0, 0, 0, null_mut(), null_mut(), instance(), null());
         if window.is_null() {
             return;
         }
-        let folder = |variable: &str| PathBuf::from(std::env::var_os(variable).unwrap_or_default()).join("NbaWidget");
+        let folder = |variable: &str| PathBuf::from(std::env::var_os(variable).unwrap_or_default()).join(brand::ID);
         let settings_path = folder("APPDATA").join("settings.json");
         let settings = Settings::load(&settings_path);
         autostart::refresh_path();

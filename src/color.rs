@@ -45,6 +45,13 @@ fn both_tints(colors: &[u32]) -> Option<[u32; 2]> {
     Some([until(soften(first), 1.6)?, until(soften(second), 1.6)?])
 }
 
+/// The color people know the team by, visible on a card, and black or white for text on it.
+pub fn badge(colors: &[u32]) -> Option<(u32, u32)> {
+    let [color, _] = both_tints(colors)?;
+    let text = if contrast(color, 0xFF_FFFF) >= 4.5 { 0xFF_FFFF } else { 0 };
+    Some((0xFF00_0000 | color, 0xFF00_0000 | text))
+}
+
 /// Colors at least this far apart are told apart at a glance, even as a weak tint.
 const DIFFERENT: f32 = 0.2;
 
@@ -118,6 +125,15 @@ mod tests {
                 let ratio = contrast(front, back);
                 assert!(ratio >= 4.5, "{abbreviation}: {ratio}");
             }
+        }
+    }
+
+    #[test]
+    fn badges_are_readable() {
+        for (abbreviation, _) in crate::teams::ALL {
+            let (color, text) = badge(colors(abbreviation)).unwrap();
+            assert!(contrast(color, text) >= 4.5, "{abbreviation}");
+            assert!(contrast(color, BACKGROUND) >= 1.5, "{abbreviation}");
         }
     }
 
