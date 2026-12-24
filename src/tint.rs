@@ -25,7 +25,7 @@ pub fn from_edge(picture: Picture, clip: Option<Edges>, area: Edges, radius: f32
     let columns = range(from.floor().max(clip.0.round()), to.ceil().min(clip.2.round()), picture.width);
     let rows = range(top.floor().max(clip.1.round()), bottom.ceil().min(clip.3.round()), picture.height);
 
-    let color = [argb & 0xFF, argb >> 8 & 0xFF, argb >> 16 & 0xFF, 0xFF].map(|part| part as f32);
+    let color = [argb & 0xFF, argb >> 8 & 0xFF, argb >> 16 & 0xFF, 0xFF].map(|part| part as i32);
     // Slower towards the end, so that no end is visible.
     let strengths: Vec<f32> = columns.clone().map(|x| {
         let gone = if from_right { right - x as f32 - 0.5 } else { x as f32 + 0.5 - left } / reach;
@@ -35,13 +35,15 @@ pub fn from_edge(picture: Picture, clip: Option<Edges>, area: Edges, radius: f32
         let middle = y as f32 + 0.5;
         let inside_y = (middle - top).min(bottom - middle);
         let row = &mut picture.pixels[y * picture.stride..][..picture.width * 4];
-        for (x, strength) in columns.clone().zip(&strengths) {
+        for ((x, strength), pixel) in columns.clone().zip(&strengths).zip(row[columns.start * 4..].chunks_exact_mut(4)) {
             let middle = x as f32 + 0.5;
-            let alpha = strength * cover((middle - left).min(right - middle), inside_y, radius);
+            // Whole numbers from here on, with 65536 for 1: this runs for each pixel of each frame.
+            let alpha = (strength * cover((middle - left).min(right - middle), inside_y, radius) * 65536.0) as i32;
             // The pattern moves along with the area, so it does not shimmer when scrolling.
-            let threshold = threshold(x as f32 - left.floor(), y as f32 - top.floor());
-            for (byte, color) in row[x * 4..][..4].iter_mut().zip(color) {
-                *byte = (*byte as f32 + (color - *byte as f32) * alpha + threshold) as u8;
+            let threshold = threshold((x as i32 - left as i32) as u32, (y as i32 - top as i32) as u32);
+            for (byte, color) in pixel.iter_mut().zip(color) {
+                let old = *byte as i32;
+                *byte = ((old << 16) + (color - old) * alpha + threshold >> 16) as u8;
             }
         }
     }
@@ -49,13 +51,18 @@ pub fn from_edge(picture: Picture, clip: Option<Edges>, area: Edges, radius: f32
 
 /// How much of a pixel a rounded area covers, by the pixel's distance from the nearest edges.
 fn cover(x: f32, y: f32, radius: f32) -> f32 {
+    if x >= radius && y >= radius {
+        return 1.0;
+    }
     let inside = if x < radius && y < radius { radius - (radius - x).hypot(radius - y) } else { x.min(y) };
     (inside + 0.5).clamp(0.0, 1.0)
 }
 
-/// From just above 0 to just below 1, evenly spread with neighbors far apart ("interleaved gradient noise").
-fn threshold(x: f32, y: f32) -> f32 {
-    0.002 + 0.996 * (52.982_918 * (0.067_110_56 * x + 0.005_837_15 * y).fract()).fract().abs()
+/// From 0 to 65535, evenly spread with neighbors far apart: "interleaved gradient noise",
+/// fract(52.98 * fract(0.0671 * x + 0.00584 * y)), with 2^32 for 1.
+fn threshold(x: u32, y: u32) -> i32 {
+    let first = x.wrapping_mul(288_237_658).wrapping_add(y.wrapping_mul(25_070_363));
+    ((first as u64 * 13_564 >> 8) as u32 >> 16) as i32
 }
 
 #[cfg(test)]
