@@ -14,3 +14,4 @@ pub mod settings;
 pub mod slate;
 pub mod standings;
 pub mod teams;
+pub mod tint;

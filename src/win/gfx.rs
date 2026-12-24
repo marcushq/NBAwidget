@@ -2,6 +2,8 @@
 
 use super::util::wide;
 use nbacore::logo;
+use nbacore::tint::{self, Edges, Picture};
+use std::cell::Cell;
 use std::path::Path;
 use std::ptr::{null, null_mut};
 use windows_sys::Win32::Foundation::*;
@@ -219,14 +221,20 @@ unsafe fn round_path(area: RectF, radius: f32) -> *mut GpPath {
 }
 
 /// An off-screen picture with transparency.
+fn edges(area: RectF) -> Edges {
+    Edges(area.X, area.Y, area.X + area.Width, area.Y + area.Height)
+}
+
 pub struct Canvas {
     pub width: i32,
     pub height: i32,
     dc: HDC,
     dib: HBITMAP,
     previous: HGDIOBJ,
+    bits: *mut u8,
     bitmap: *mut GpBitmap,
     graphics: *mut GpGraphics,
+    clip: Cell<Option<RectF>>,
 }
 
 impl Canvas {
@@ -251,7 +259,7 @@ impl Canvas {
                 // the pixel grid, which would make their spacing uneven.
                 GdipSetTextRenderingHint(graphics, 4);
             }
-            Canvas { width, height, dc, dib, previous, bitmap, graphics }
+            Canvas { width, height, dc, dib, previous, bits: bits.cast(), bitmap, graphics, clip: Cell::new(None) }
         }
     }
 
@@ -312,27 +320,17 @@ impl Canvas {
 
     /// Tints a rounded area from its left (or right) edge, fading out over `reach`.
     pub fn glow_from_edge(&self, area: RectF, radius: f32, reach: f32, argb: u32, from_right: bool) {
-        let (start, end) = if from_right { (area.X + area.Width, area.X + area.Width - reach) } else { (area.X, area.X + reach) };
-        unsafe {
-            let mut state = 0;
-            GdipSaveGraphics(self.graphics, &mut state);
-            // The brush would start over beyond its end.
-            GdipSetClipRect(self.graphics, start.min(end), area.Y, reach, area.Height, 1);
-            // One pixel longer on both sides, so that rounding does not show the start of the next turn.
-            let step = if from_right { -1.0 } else { 1.0 };
-            let (from, to) = (PointF { X: start - step, Y: 0.0 }, PointF { X: end + step, Y: 0.0 });
-            let mut brush = null_mut();
-            GdipCreateLineBrush(&from, &to, argb, argb & 0x00FF_FFFF, 0, &mut brush);
-            // Slower towards the end, so that no end is visible.
-            let fade = |percent: u32| argb & 0x00FF_FFFF | (argb >> 24) * percent / 100 << 24;
-            let (colors, positions) = ([argb, fade(75), fade(35), fade(10), fade(0)], [0.0, 0.25, 0.6, 0.85, 1.0]);
-            GdipSetLinePresetBlend(brush, colors.as_ptr(), positions.as_ptr(), colors.len() as i32);
-            let path = round_path(area, radius);
-            GdipFillPath(self.graphics, brush.cast(), path);
-            GdipDeletePath(path);
-            GdipDeleteBrush(brush.cast());
-            GdipRestoreGraphics(self.graphics, state);
+        if self.bits.is_null() {
+            return;
         }
+        let (width, height) = (self.width as usize, self.height as usize);
+        // SAFETY: the bits belong to this picture and have this size; GDI+ has finished with them after the flush.
+        let pixels = unsafe {
+            GdipFlush(self.graphics, 1);
+            std::slice::from_raw_parts_mut(self.bits, width * height * 4)
+        };
+        let picture = Picture { pixels, stride: width * 4, width, height };
+        tint::from_edge(picture, self.clip.get().map(edges), edges(area), radius, reach, argb, from_right);
     }
 
     pub fn outline(&self, area: RectF, radius: f32, thickness: f32, argb: u32) {
@@ -347,6 +345,7 @@ impl Canvas {
     }
 
     pub fn clip(&self, area: Option<RectF>) {
+        self.clip.set(area);
         unsafe {
             match area {
                 Some(a) => GdipSetClipRect(self.graphics, a.X, a.Y, a.Width, a.Height, 0),

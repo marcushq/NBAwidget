@@ -76,6 +76,15 @@ function Shot($name) {
   Write-Host "SHOT:${name}:$([Convert]::ToBase64String([IO.File]::ReadAllBytes($file)))"
 }
 
+# The top of the first card without JPEG's losses, which would show stripes of their own.
+function ShotGradient {
+  $r = Rect (Find $games)
+  $card = [System.Drawing.Bitmap]::new($r.Right - $r.Left, 120)
+  [System.Drawing.Graphics]::FromImage($card).CopyFromScreen($r.Left, $r.Top + 74, 0, 0, $card.Size)
+  $stream = [IO.MemoryStream]::new(); $card.Save($stream, [System.Drawing.Imaging.ImageFormat]::Png)
+  Write-Host "SHOT:gradient:$([Convert]::ToBase64String($stream.ToArray()))"
+}
+
 # The widget is see-through, so it must look like the taskbar right beside it.
 function AssertColorMatches($what) {
   $r = Rect (Find $widget)
@@ -117,6 +126,7 @@ try {
     ClickPanel 60 96 # the first game: below the bar at the top and a heading
     Start-Sleep 1
     Shot 'details'
+    ShotGradient
     ClickPanel 148 212
     Start-Sleep 4
     Shot 'teamstats'

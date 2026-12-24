@@ -1,6 +1,8 @@
 //! Drawing with Core Graphics and Core Text, into a picture that becomes the content of the window.
 
 use nbacore::logo;
+use nbacore::tint::{self, Edges, Picture};
+use std::cell::Cell;
 use objc2_core_foundation::*;
 use objc2_core_graphics::*;
 use objc2_core_text::*;
@@ -136,10 +138,15 @@ impl Image {
 }
 
 /// An off-screen picture with transparency. Like on Windows, y grows downwards.
+fn edges(area: RectF) -> Edges {
+    Edges(area.X, area.Y, area.X + area.Width, area.Y + area.Height)
+}
+
 pub struct Canvas {
     pub width: i32,
     pub height: i32,
     context: CFRetained<CGContext>,
+    clip: Cell<Option<RectF>>,
 }
 
 impl Canvas {
@@ -157,7 +164,7 @@ impl Canvas {
         CGContext::set_allows_font_smoothing(c, false);
         CGContext::set_text_matrix(c, CGAffineTransform { a: 1.0, b: 0.0, c: 0.0, d: -1.0, tx: 0.0, ty: 0.0 });
         CGContext::save_g_state(c); // without a clip; see `clip`
-        Canvas { width, height, context }
+        Canvas { width, height, context, clip: Cell::new(None) }
     }
 
     fn picture(&self) -> Option<CFRetained<CGImage>> {
@@ -348,27 +355,21 @@ impl Canvas {
 
     /// Tints a rounded area from its left (or right) edge, fading out over `reach`.
     pub fn glow_from_edge(&self, area: RectF, radius: f32, reach: f32, argb: u32, from_right: bool) {
-        let (start, end) = if from_right { (area.X + area.Width, area.X + area.Width - reach) } else { (area.X, area.X + reach) };
-        let part = |shift: u32| (argb >> shift & 0xFF) as f64 / 255.0;
-        // Slower towards the end, so that no end is visible.
-        let positions = [0.0, 0.25, 0.6, 0.85, 1.0];
-        let colors: Vec<f64> = [1.0, 0.75, 0.35, 0.1, 0.0].iter()
-            .flat_map(|strength| [part(16), part(8), part(0), part(24) * strength]).collect();
-        // SAFETY: four numbers for each of the positions.
-        let gradient = unsafe {
-            let space = CGColorSpace::with_name(Some(kCGColorSpaceSRGB));
-            CGGradient::with_color_components(space.as_deref(), colors.as_ptr(), positions.as_ptr(), positions.len())
-        };
         let c = Some(&*self.context);
-        CGContext::save_g_state(c);
-        self.add_round_rect(&area, radius);
-        CGContext::clip(c);
-        CGContext::draw_linear_gradient(c, gradient.as_deref(), CGPoint::new(start as f64, 0.0), CGPoint::new(end as f64, 0.0),
-            CGGradientDrawingOptions::empty());
-        CGContext::restore_g_state(c);
+        CGContext::flush(c);
+        let (width, height) = (self.width as usize, self.height as usize);
+        let (pixels, stride) = (CGBitmapContextGetData(c) as *mut u8, CGBitmapContextGetBytesPerRow(c));
+        if pixels.is_null() {
+            return;
+        }
+        // SAFETY: the pixels belong to this picture and have this size; the rows start at the top.
+        let pixels = unsafe { std::slice::from_raw_parts_mut(pixels, stride * height) };
+        let picture = Picture { pixels, stride, width, height };
+        tint::from_edge(picture, self.clip.get().map(edges), edges(area), radius, reach, argb, from_right);
     }
 
     pub fn clip(&self, area: Option<RectF>) {
+        self.clip.set(area);
         let c = Some(&*self.context);
         // A clip can only be narrowed, so this goes back to the state without one.
         CGContext::restore_g_state(c);
