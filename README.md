@@ -4,8 +4,9 @@ Tỉ số NBA trực tiếp trên taskbar Windows 10/11 và thanh menu macOS 11 
 
 ## Dùng thử trên Windows
 
-Tải `NbaWidget-win-x64` từ lần chạy mới nhất trong tab **Actions**, giải nén rồi chạy `NbaWidget.exe` (không cần cài gì thêm).
-File chưa ký số nên SmartScreen có thể cảnh báo.
+Tải `NbaWidget-windows.zip` ở mục [Releases](../../releases/latest), giải nén rồi chạy `NbaWidget.exe` (không cần cài gì thêm).
+
+File chưa ký số nên SmartScreen có thể cảnh báo. Trước khi giải nén, bấm phải vào file zip → Properties → đánh dấu **Unblock**; hoặc bấm More info → Run anyway.
 
 - Taskbar hiện trận của đội bạn theo dõi; hôm đó đội không đá thì hiện trận đang diễn ra. Lăn chuột trên widget để chọn trận khác.
 - Bấm trái (widget hoặc icon khay): mở bảng, chia ba nhóm Đang diễn ra, Sắp diễn ra, Kết thúc. Bấm một trận để xem Tóm tắt, Thống kê hai đội, Box score, Diễn biến; nút "Theo dõi" giữ trận đó trên taskbar.
@@ -20,7 +21,7 @@ Logo đội được tải từ ESPN một lần rồi lưu ở `%LocalAppData%\
 
 ## Dùng thử trên macOS
 
-Giải nén `NbaWidget-mac.zip`, kéo **NBA Widget** vào thư mục Ứng dụng (Applications) rồi mở. App chưa được Apple xác nhận nên lần đầu bị chặn: vào Cài đặt hệ thống → Quyền riêng tư & Bảo mật, kéo xuống cuối, bấm "Vẫn mở" (Open Anyway).
+Tải `NbaWidget-mac.zip` ở mục [Releases](../../releases/latest), giải nén, kéo **NBA Widget** vào thư mục Ứng dụng (Applications) rồi mở. App chưa được Apple xác nhận nên lần đầu bị chặn: vào Cài đặt hệ thống → Quyền riêng tư & Bảo mật, kéo xuống cuối, bấm "Vẫn mở" (Open Anyway).
 
 - Tỉ số nằm trên thanh menu, không có icon ở Dock. Bấm trái mở bảng, bấm phải mở menu. Giữ ⌘ rồi kéo để đổi chỗ.
 - Bảng, bàn phím và cách theo dõi giống bản Windows. Không có lăn chuột đổi trận trên thanh menu.
@@ -48,6 +49,6 @@ Dữ liệu lấy từ API không chính thức của ESPN, có thể thay đổ
 
 ## Giới hạn hiện tại
 
-Windows: chỉ hiện trên taskbar ngang của màn hình chính. Widget tự tìm chỗ trống giữa các nút trên taskbar và thu gọn khi chật: bỏ logo, rồi bỏ trạng thái. Chỉ khi taskbar đầy hẳn nó mới che nút.
+Windows: chỉ hiện trên taskbar ngang của màn hình chính. Widget tự tìm chỗ trống giữa các nút và tiện ích của phần mềm khác trên taskbar và thu gọn khi chật: bỏ logo, rồi bỏ trạng thái. Chỉ khi taskbar đầy hẳn nó mới che nút.
 
 Font chữ: [Inter](https://github.com/rsms/inter), rút gọn và nhúng sẵn trong app, theo giấy phép SIL OFL (`fonts/OFL.txt`).
