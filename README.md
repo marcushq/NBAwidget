@@ -51,4 +51,4 @@ Dữ liệu lấy từ API không chính thức của ESPN, có thể thay đổ
 
 Windows: chỉ hiện trên taskbar ngang của màn hình chính. Widget tự tìm chỗ trống giữa các nút và tiện ích của phần mềm khác trên taskbar và thu gọn khi chật: bỏ logo, rồi bỏ trạng thái. Chỉ khi taskbar đầy hẳn nó mới che nút.
 
-Font chữ: [Inter](https://github.com/rsms/inter), rút gọn và nhúng sẵn trong app, theo giấy phép SIL OFL (`fonts/OFL.txt`).
+Font chữ: [Inter](https://github.com/rsms/inter), rút gọn và nhúng sẵn trong app, theo giấy phép SIL OFL (`fonts/OFL.txt`). Con số tỉ số dùng [Bebas Neue](https://github.com/dharmatype/Bebas-Neue), cùng loại giấy phép (`fonts/OFL-BebasNeue.txt`).

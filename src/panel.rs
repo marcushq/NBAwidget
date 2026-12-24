@@ -801,8 +801,7 @@ impl Pen<'_> {
             }
             if let Some(score) = team.score {
                 self.light(flash[index], SCORES - 34.0, y + 1.0, 40.0, LINE - 2.0);
-                let font = if strong { &self.fonts.strong_score } else { &self.fonts.score };
-                self.text(&score.to_string(), font, color, SCORES - 40.0, y, 40.0, LINE, 2);
+                self.text(&score.to_string(), &self.fonts.score, color, SCORES - 40.0, y, 40.0, LINE, 2);
             } else {
                 self.text(&team.record, &self.fonts.small, SOFT, SCORES - 46.0, y, 46.0, LINE, 2);
             }
@@ -912,9 +911,9 @@ impl Pen<'_> {
             for line in 0..2 {
                 // The better one of each period stands out.
                 let better = points[line] > points[1 - line];
-                let (font, color) = if better { (&self.fonts.strong_score, TEXT) } else { (&self.fonts.score, SOFT) };
+                let color = if better { TEXT } else { SOFT };
                 let text = points[line].map_or("–".into(), |points| points.to_string());
-                self.text(&text, font, color, x, top + 26.0 + line as f32 * 28.0, width, 28.0, 2);
+                self.text(&text, &self.fonts.score, color, x, top + 26.0 + line as f32 * 28.0, width, 28.0, 2);
             }
         }
         for (line, team) in [&game.away, &game.home].into_iter().enumerate() {

@@ -48,12 +48,12 @@ pub struct Fonts {
     pub heading: Font,
     pub plain_heading: Font,
     pub score: Font,
-    pub strong_score: Font,
     /// The score of a large game.
     pub display: Font,
     /// On the taskbar.
     pub widget: Font,
     pub strong_widget: Font,
+    pub widget_score: Font,
     pub icon: Font,
     pub tiny_icon: Font,
     /// Holds the built-in fonts.
@@ -80,10 +80,12 @@ impl Fonts {
             };
             // Inter, built in; see fonts/build.py.
             static TEXT: &[u8] = include_bytes!("../../fonts/Text.ttf");
+            // The digits of the scores: Bebas Neue; see fonts/build_score.py.
+            static SCORE: &[u8] = include_bytes!("../../fonts/Score.ttf");
             static STRONG: &[u8] = include_bytes!("../../fonts/Strong.ttf");
             let mut own = null_mut();
             GdipNewPrivateFontCollection(&mut own);
-            for data in [TEXT, STRONG] {
+            for data in [TEXT, STRONG, SCORE] {
                 GdipPrivateAddMemoryFont(own, data.as_ptr().cast(), data.len() as i32);
             }
             let own_family = |name: &str, fallback: &[&str]| {
@@ -97,14 +99,14 @@ impl Fonts {
             };
             let text = own_family("NBA Widget Text", &["Segoe UI"]);
             let strong = own_family("NBA Widget Strong", &["Segoe UI"]);
+            let digits = own_family("NBA Widget Score", &["Bahnschrift Condensed", "Segoe UI"]);
             let icons = family(&["Segoe Fluent Icons", "Segoe MDL2 Assets"]);
             let (regular, small, medium) = (font(text, 14.0), font(text, 12.0), font(strong, 14.0));
             let (heading, plain_heading) = (font(strong, 16.0), font(text, 16.0));
-            let (score, strong_score) = (font(text, 15.0), font(strong, 15.0));
-            let display = font(strong, 24.0);
+            let (score, widget_score, display) = (font(digits, 19.0), font(digits, 18.0), font(digits, 32.0));
             let (widget, strong_widget) = (font(text, 13.0), font(strong, 13.0));
             let (icon, tiny_icon) = (font(icons, 16.0), font(icons, 12.0));
-            for family in [text, strong, icons] {
+            for family in [text, strong, digits, icons] {
                 GdipDeleteFontFamily(family);
             }
 
@@ -114,7 +116,7 @@ impl Fonts {
             GdipSetStringFormatFlags(format, NO_WRAP);
             GdipSetStringFormatLineAlign(format, 1); // centered vertically
             Fonts {
-                scale, regular, medium, small, heading, plain_heading, score, strong_score, display, widget, strong_widget, icon, tiny_icon,
+                scale, regular, medium, small, heading, plain_heading, score, display, widget, strong_widget, widget_score, icon, tiny_icon,
                 own, format, measuring: Canvas::new(1, 1),
             }
         }

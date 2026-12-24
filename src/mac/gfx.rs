@@ -44,7 +44,6 @@ pub struct Fonts {
     pub heading: Font,
     pub plain_heading: Font,
     pub score: Font,
-    pub strong_score: Font,
     /// The score of a large game.
     pub display: Font,
     /// Slightly smaller than regular text.
@@ -57,11 +56,13 @@ impl Fonts {
     pub fn new(scale: f32) -> Fonts {
         // Inter, built in; see fonts/build.py.
         static TEXT: &[u8] = include_bytes!("../../fonts/Text.ttf");
+        // The digits of the scores: Bebas Neue; see fonts/build_score.py.
+        static SCORE: &[u8] = include_bytes!("../../fonts/Score.ttf");
         static STRONG: &[u8] = include_bytes!("../../fonts/Strong.ttf");
         let load = |bytes: &'static [u8]| unsafe {
             CTFontManagerCreateFontDescriptorFromData(&CFData::from_static_bytes(bytes)).expect("built-in font")
         };
-        let (text, strong) = (load(TEXT), load(STRONG));
+        let (text, strong, digits) = (load(TEXT), load(STRONG), load(SCORE));
         let font = |descriptor: &CTFontDescriptor, size: f32| Font::Text(unsafe {
             CTFont::with_font_descriptor(descriptor, (size * scale) as f64, std::ptr::null())
         });
@@ -72,9 +73,8 @@ impl Fonts {
             small: font(&text, 12.0),
             heading: font(&strong, 16.0),
             plain_heading: font(&text, 16.0),
-            score: font(&text, 15.0),
-            strong_score: font(&strong, 15.0),
-            display: font(&strong, 24.0),
+            score: font(&digits, 19.0),
+            display: font(&digits, 32.0),
             widget: font(&text, 13.0),
             icon: Font::Icon(16.0 * scale),
             tiny_icon: Font::Icon(12.0 * scale),
