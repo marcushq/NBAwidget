@@ -1,0 +1,77 @@
+name: Build
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  TARGET: x86_64-pc-windows-gnu
+
+jobs:
+  memory:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup target add $env:TARGET
+      - run: cargo build --release --locked --target $env:TARGET
+      - name: Check memory use
+        shell: pwsh
+        run: ./tests/memory.ps1 -Exe target/$env:TARGET/release/NbaWidget.exe -LimitMB 10
+
+  states:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix: # both editions; see src/brand.rs
+        include:
+          - { app: NbaWidget, features: '' }
+          - { app: HoopsBar, features: public }
+    env:
+      APP_ID: ${{ matrix.app }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup target add $env:TARGET
+      - run: cargo test --lib --locked
+      - run: cargo build --locked --target $env:TARGET --features "${{ matrix.features }}" # reads scores from a file
+      - name: Look at every state of a game
+        shell: pwsh
+        run: ./tests/smoke.ps1 -Part states
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix: # both editions; see src/brand.rs
+        include:
+          - { app: NbaWidget, features: '' }
+          - { app: HoopsBar, features: public }
+    env:
+      APP_ID: ${{ matrix.app }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup target add $env:TARGET
+      - run: cargo build --release --locked --target $env:TARGET --features "${{ matrix.features }}"
+      - run: mkdir publish; cp target/$env:TARGET/release/NbaWidget.exe publish/$env:APP_ID.exe
+      - name: Click through the widget
+        shell: pwsh
+        run: ./tests/smoke.ps1
+      # Uploads are a convenience: a full artifact quota must not fail the checks above.
+      - uses: actions/upload-artifact@v4
+        if: always()
+        continue-on-error: true
+        with:
+          name: screenshots-${{ matrix.app }}
+          path: screenshots/
+          retention-days: 5
+      - uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: ${{ matrix.app }}-win-x64
+          path: publish/${{ matrix.app }}.exe
+          retention-days: 5

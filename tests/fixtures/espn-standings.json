@@ -1,0 +1,1398 @@
+{
+  "children": [
+    {
+      "abbreviation": "East",
+      "standings": {
+        "entries": [
+          {
+            "team": {
+              "abbreviation": "MIL",
+              "displayName": "Milwaukee Bucks",
+              "logos": [
+                {
+                  "href": "https://a.espncdn.com/i/teamlogos/nba/500/mil.png",
+                  "width": 500,
+                  "height": 500,
+                  "alt": "",
+                  "rel": [
+                    "full",
+                    "default"
+                  ],
+                  "lastUpdated": "2024-06-25T21:17Z"
+                }
+              ]
+            },
+            "stats": [
+              {
+                "name": "gamesBehind",
+                "type": "gamesbehind",
+                "displayValue": "17"
+              },
+              {
+                "name": "losses",
+                "type": "losses",
+                "displayValue": "26"
+              },
+              {
+                "name": "playoffSeed",
+                "type": "playoffseed",
+                "displayValue": "15"
+              },
+              {
+                "name": "streak",
+                "type": "streak",
+                "displayValue": "L8"
+              },
+              {
+                "name": "wins",
+                "type": "wins",
+                "displayValue": "5"
+              }
+            ]
+          },
+          {
+            "team": {
+              "abbreviation": "WSH",
+              "displayName": "Washington Wizards",
+              "logos": [
+                {
+                  "href": "https://a.espncdn.com/i/teamlogos/nba/500/wsh.png",
+                  "width": 500,
+                  "height": 500,
+                  "alt": "",
+                  "rel": [
+                    "full",
+                    "default"
+                  ],
+                  "lastUpdated": "2024-06-25T21:17Z"
+                }
+              ]
+            },
+            "stats": [
+              {
+                "name": "gamesBehind",
+                "type": "gamesbehind",
+                "displayValue": "11"
+              },
+              {
+                "name": "losses",
+                "type": "losses",
+                "displayValue": "19"
+              },
+              {
+                "name": "playoffSeed",
+                "type": "playoffseed",
+                "displayValue": "14"
+              },
+              {
+                "name": "streak",
+                "type": "streak",
+                "displayValue": "L1"
+              },
+              {
+                "name": "wins",
+                "type": "wins",
+                "displayValue": "10"
+              }
+            ]
+          },
+          {
+            "team": {
+              "abbreviation": "CHA",
+              "displayName": "Charlotte Hornets",
+              "logos": [
+                {
+                  "href": "https://a.espncdn.com/i/teamlogos/nba/500/cha.png",
+                  "width": 500,
+                  "height": 500,
+                  "alt": "",
+                  "rel": [
+                    "full",
+                    "default"
+                  ],
+                  "lastUpdated": "2024-06-25T21:17Z"
+                }
+              ]
+            },
+            "stats": [
+              {
+                "name": "gamesBehind",
+                "type": "gamesbehind",
+                "displayValue": "10.5"
+              },
+              {
+                "name": "losses",
+                "type": "losses",
+                "displayValue": "18"
+              },
+              {
+                "name": "playoffSeed",
+                "type": "playoffseed",
+                "displayValue": "13"
+              },
+              {
+                "name": "streak",
+                "type": "streak",
+                "displayValue": "W1"
+              },
+              {
+                "name": "wins",
+                "type": "wins",
+                "displayValue": "10"
+              }
+            ]
+          },
+          {
+            "team": {
+              "abbreviation": "BKN",
+              "displayName": "Brooklyn Nets",
+              "logos": [
+                {
+                  "href": "https://a.espncdn.com/i/teamlogos/nba/500/bkn.png",
+                  "width": 500,
+                  "height": 500,
+                  "alt": "",
+                  "rel": [
+                    "full",
+                    "default"
+                  ],
+                  "lastUpdated": "2024-06-25T21:17Z"
+                }
+              ]
+            },
+            "stats": [
+              {
+                "name": "gamesBehind",
+                "type": "gamesbehind",
+                "displayValue": "10"
+              },
+              {
+                "name": "losses",
+                "type": "losses",
+                "displayValue": "18"
+              },
+              {
+                "name": "playoffSeed",
+                "type": "playoffseed",
+                "displayValue": "12"
+              },
+              {
+                "name": "streak",
+                "type": "streak",
+                "displayValue": "W2"
+              },
+              {
+                "name": "wins",
+                "type": "wins",
+                "displayValue": "11"
+              }
+            ]
+          },
+          {
+            "team": {
+              "abbreviation": "CHI",
+              "displayName": "Chicago Bulls",
+              "logos": [
+                {
+                  "href": "https://a.espncdn.com/i/teamlogos/nba/500/chi.png",
+                  "width": 500,
+                  "height": 500,
+                  "alt": "",
+                  "rel": [
+                    "full",
+                    "default"
+                  ],
+                  "lastUpdated": "2024-06-25T21:17Z"
+                }
+              ]
+            },
+            "stats": [
+              {
+                "name": "gamesBehind",
+                "type": "gamesbehind",
+                "displayValue": "9"
+              },
+              {
+                "name": "losses",
+                "type": "losses",
+                "displayValue": "17"
+              },
+              {
+                "name": "playoffSeed",
+                "type": "playoffseed",
+                "displayValue": "10"
+              },
+              {
+                "name": "streak",
+                "type": "streak",
+                "displayValue": "L2"
+              },
+              {
+                "name": "wins",
+                "type": "wins",
+                "displayValue": "12"
+              }
+            ]
+          },
+          {
+            "team": {
+              "abbreviation": "IND",
+              "displayName": "Indiana Pacers",
+              "logos": [
+                {
+                  "href": "https://a.espncdn.com/i/teamlogos/nba/500/ind.png",
+                  "width": 500,
+                  "height": 500,
+                  "alt": "",
+                  "rel": [
+                    "full",
+                    "default"
+                  ],
+                  "lastUpdated": "2025-06-24T14:58Z"
+                }
+              ]
+            },
+            "stats": [
+              {
+                "name": "gamesBehind",
+                "type": "gamesbehind",
+                "displayValue": "9"
+              },
+              {
+                "name": "losses",
+                "type": "losses",
+                "displayValue": "17"
+              },
+              {
+                "name": "playoffSeed",
+                "type": "playoffseed",
+                "displayValue": "11"
+              },
+              {
+                "name": "streak",
+                "type": "streak",
+                "displayValue": "L1"
+              },
+              {
+                "name": "wins",
+                "type": "wins",
+                "displayValue": "12"
+              }
+            ]
+          },
+          {
+            "team": {
+              "abbreviation": "CLE",
+              "displayName": "Cleveland Cavaliers",
+              "logos": [
+                {
+                  "href": "https://a.espncdn.com/i/teamlogos/nba/500/cle.png",
+                  "width": 500,
+                  "height": 500,
+                  "alt": "",
+                  "rel": [
+                    "full",
+                    "default"
+                  ],
+                  "lastUpdated": "2024-06-25T21:17Z"
+                }
+              ]
+            },
+            "stats": [
+              {
+                "name": "gamesBehind",
+                "type": "gamesbehind",
+                "displayValue": "8.5"
+              },
+              {
+                "name": "losses",
+                "type": "losses",
+                "displayValue": "17"
+              },
+              {
+                "name": "playoffSeed",
+                "type": "playoffseed",
+                "displayValue": "8"
+              },
+              {
+                "name": "streak",
+                "type": "streak",
+                "displayValue": "W2"
+              },
+              {
+                "name": "wins",
+                "type": "wins",
+                "displayValue": "13"
+              }
+            ]
+          },
+          {
+            "team": {
+              "abbreviation": "TOR",
+              "displayName": "Toronto Raptors",
+              "logos": [
+                {
+                  "href": "https://a.espncdn.com/i/teamlogos/nba/500/tor.png",
+                  "width": 500,
+                  "height": 500,
+                  "alt": "",
+                  "rel": [
+                    "full",
+                    "default"
+                  ],
+                  "lastUpdated": "2024-06-25T21:17Z"
+                }
+              ]
+            },
+            "stats": [
+              {
+                "name": "gamesBehind",
+                "type": "gamesbehind",
+                "displayValue": "8.5"
+              },
+              {
+                "name": "losses",
+                "type": "losses",
+                "displayValue": "16"
+              },
+              {
+                "name": "playoffSeed",
+                "type": "playoffseed",
+                "displayValue": "9"
+              },
+              {
+                "name": "streak",
+                "type": "streak",
+                "displayValue": "W2"
+              },
+              {
+                "name": "wins",
+                "type": "wins",
+                "displayValue": "12"
+              }
+            ]
+          },
+          {
+            "team": {
+              "abbreviation": "NY",
+              "displayName": "New York Knicks",
+              "logos": [
+                {
+                  "href": "https://a.espncdn.com/i/teamlogos/nba/500/ny.png",
+                  "width": 500,
+                  "height": 500,
+                  "alt": "",
+                  "rel": [
+                    "full",
+                    "default"
+                  ],
+                  "lastUpdated": "2024-06-25T21:17Z"
+                }
+              ]
+            },
+            "stats": [
+              {
+                "name": "gamesBehind",
+                "type": "gamesbehind",
+                "displayValue": "6"
+              },
+              {
+                "name": "losses",
+                "type": "losses",
+                "displayValue": "14"
+              },
+              {
+                "name": "playoffSeed",
+                "type": "playoffseed",
+                "displayValue": "7"
+              },
+              {
+                "name": "streak",
+                "type": "streak",
+                "displayValue": "L2"
+              },
+              {
+                "name": "wins",
+                "type": "wins",
+                "displayValue": "15"
+              }
+            ]
+          },
+          {
+            "team": {
+              "abbreviation": "ORL",
+              "displayName": "Orlando Magic",
+              "logos": [
+                {
+                  "href": "https://a.espncdn.com/i/teamlogos/nba/500/orl.png",
+                  "width": 500,
+                  "height": 500,
+                  "alt": "",
+                  "rel": [
+                    "full",
+                    "default"
+                  ],
+                  "lastUpdated": "2025-06-16T16:45Z"
+                }
+              ]
+            },
+            "stats": [
+              {
+                "name": "gamesBehind",
+                "type": "gamesbehind",
+                "displayValue": "5.5"
+              },
+              {
+                "name": "losses",
+                "type": "losses",
+                "displayValue": "13"
+              },
+              {
+                "name": "playoffSeed",
+                "type": "playoffseed",
+                "displayValue": "6"
+              },
+              {
+                "name": "streak",
+                "type": "streak",
+                "displayValue": "W1"
+              },
+              {
+                "name": "wins",
+                "type": "wins",
+                "displayValue": "15"
+              }
+            ]
+          },
+          {
+            "team": {
+              "abbreviation": "DET",
+              "displayName": "Detroit Pistons",
+              "logos": [
+                {
+                  "href": "https://a.espncdn.com/i/teamlogos/nba/500/det.png",
+                  "width": 500,
+                  "height": 500,
+                  "alt": "",
+                  "rel": [
+                    "full",
+                    "default"
+                  ],
+                  "lastUpdated": "2024-06-25T21:17Z"
+                }
+              ]
+            },
+            "stats": [
+              {
+                "name": "gamesBehind",
+                "type": "gamesbehind",
+                "displayValue": "4.5"
+              },
+              {
+                "name": "losses",
+                "type": "losses",
+                "displayValue": "12"
+              },
+              {
+                "name": "playoffSeed",
+                "type": "playoffseed",
+                "displayValue": "5"
+              },
+              {
+                "name": "streak",
+                "type": "streak",
+                "displayValue": "L1"
+              },
+              {
+                "name": "wins",
+                "type": "wins",
+                "displayValue": "16"
+              }
+            ]
+          },
+          {
+            "team": {
+              "abbreviation": "ATL",
+              "displayName": "Atlanta Hawks",
+              "logos": [
+                {
+                  "href": "https://a.espncdn.com/i/teamlogos/nba/500/atl.png",
+                  "width": 500,
+                  "height": 500,
+                  "alt": "",
+                  "rel": [
+                    "full",
+                    "default"
+                  ],
+                  "lastUpdated": "2024-06-25T21:17Z"
+                }
+              ]
+            },
+            "stats": [
+              {
+                "name": "gamesBehind",
+                "type": "gamesbehind",
+                "displayValue": "3.5"
+              },
+              {
+                "name": "losses",
+                "type": "losses",
+                "displayValue": "11"
+              },
+              {
+                "name": "playoffSeed",
+                "type": "playoffseed",
+                "displayValue": "4"
+              },
+              {
+                "name": "streak",
+                "type": "streak",
+                "displayValue": "L1"
+              },
+              {
+                "name": "wins",
+                "type": "wins",
+                "displayValue": "17"
+              }
+            ]
+          },
+          {
+            "team": {
+              "abbreviation": "PHI",
+              "displayName": "Philadelphia 76ers",
+              "logos": [
+                {
+                  "href": "https://a.espncdn.com/i/teamlogos/nba/500/phi.png",
+                  "width": 500,
+                  "height": 500,
+                  "alt": "",
+                  "rel": [
+                    "full",
+                    "default"
+                  ],
+                  "lastUpdated": "2024-06-25T21:17Z"
+                }
+              ]
+            },
+            "stats": [
+              {
+                "name": "gamesBehind",
+                "type": "gamesbehind",
+                "displayValue": "2"
+              },
+              {
+                "name": "losses",
+                "type": "losses",
+                "displayValue": "10"
+              },
+              {
+                "name": "playoffSeed",
+                "type": "playoffseed",
+                "displayValue": "3"
+              },
+              {
+                "name": "streak",
+                "type": "streak",
+                "displayValue": "L1"
+              },
+              {
+                "name": "wins",
+                "type": "wins",
+                "displayValue": "19"
+              }
+            ]
+          },
+          {
+            "team": {
+              "abbreviation": "MIA",
+              "displayName": "Miami Heat",
+              "logos": [
+                {
+                  "href": "https://a.espncdn.com/i/teamlogos/nba/500/mia.png",
+                  "width": 500,
+                  "height": 500,
+                  "alt": "",
+                  "rel": [
+                    "full",
+                    "default"
+                  ],
+                  "lastUpdated": "2024-06-25T21:17Z"
+                }
+              ]
+            },
+            "stats": [
+              {
+                "name": "gamesBehind",
+                "type": "gamesbehind",
+                "displayValue": "1"
+              },
+              {
+                "name": "losses",
+                "type": "losses",
+                "displayValue": "9"
+              },
+              {
+                "name": "playoffSeed",
+                "type": "playoffseed",
+                "displayValue": "2"
+              },
+              {
+                "name": "streak",
+                "type": "streak",
+                "displayValue": "W3"
+              },
+              {
+                "name": "wins",
+                "type": "wins",
+                "displayValue": "20"
+              }
+            ]
+          },
+          {
+            "team": {
+              "abbreviation": "BOS",
+              "displayName": "Boston Celtics",
+              "logos": [
+                {
+                  "href": "https://a.espncdn.com/i/teamlogos/nba/500/bos.png",
+                  "width": 500,
+                  "height": 500,
+                  "alt": "",
+                  "rel": [
+                    "full",
+                    "default"
+                  ],
+                  "lastUpdated": "2024-06-25T21:17Z"
+                }
+              ]
+            },
+            "stats": [
+              {
+                "name": "gamesBehind",
+                "type": "gamesbehind",
+                "displayValue": "-"
+              },
+              {
+                "name": "losses",
+                "type": "losses",
+                "displayValue": "8"
+              },
+              {
+                "name": "playoffSeed",
+                "type": "playoffseed",
+                "displayValue": "1"
+              },
+              {
+                "name": "streak",
+                "type": "streak",
+                "displayValue": "W9"
+              },
+              {
+                "name": "wins",
+                "type": "wins",
+                "displayValue": "21"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "abbreviation": "West",
+      "standings": {
+        "entries": [
+          {
+            "team": {
+              "abbreviation": "SAC",
+              "displayName": "Sacramento Kings",
+              "logos": [
+                {
+                  "href": "https://a.espncdn.com/i/teamlogos/nba/500/sac.png",
+                  "width": 500,
+                  "height": 500,
+                  "alt": "",
+                  "rel": [
+                    "full",
+                    "default"
+                  ],
+                  "lastUpdated": "2024-06-25T21:17Z"
+                }
+              ]
+            },
+            "stats": [
+              {
+                "name": "gamesBehind",
+                "type": "gamesbehind",
+                "displayValue": "19.5"
+              },
+              {
+                "name": "losses",
+                "type": "losses",
+                "displayValue": "24"
+              },
+              {
+                "name": "playoffSeed",
+                "type": "playoffseed",
+                "displayValue": "15"
+              },
+              {
+                "name": "streak",
+                "type": "streak",
+                "displayValue": "L2"
+              },
+              {
+                "name": "wins",
+                "type": "wins",
+                "displayValue": "4"
+              }
+            ]
+          },
+          {
+            "team": {
+              "abbreviation": "LAC",
+              "displayName": "LA Clippers",
+              "logos": [
+                {
+                  "href": "https://a.espncdn.com/i/teamlogos/nba/500/lac.png",
+                  "width": 500,
+                  "height": 500,
+                  "alt": "",
+                  "rel": [
+                    "full",
+                    "default"
+                  ],
+                  "lastUpdated": "2024-06-25T21:17Z"
+                }
+              ]
+            },
+            "stats": [
+              {
+                "name": "gamesBehind",
+                "type": "gamesbehind",
+                "displayValue": "18.5"
+              },
+              {
+                "name": "losses",
+                "type": "losses",
+                "displayValue": "23"
+              },
+              {
+                "name": "playoffSeed",
+                "type": "playoffseed",
+                "displayValue": "14"
+              },
+              {
+                "name": "streak",
+                "type": "streak",
+                "displayValue": "L8"
+              },
+              {
+                "name": "wins",
+                "type": "wins",
+                "displayValue": "5"
+              }
+            ]
+          },
+          {
+            "team": {
+              "abbreviation": "UTAH",
+              "displayName": "Utah Jazz",
+              "logos": [
+                {
+                  "href": "https://a.espncdn.com/i/teamlogos/nba/500/utah.png",
+                  "width": 500,
+                  "height": 500,
+                  "alt": "",
+                  "rel": [
+                    "full",
+                    "default"
+                  ],
+                  "lastUpdated": "2025-06-24T15:32Z"
+                }
+              ]
+            },
+            "stats": [
+              {
+                "name": "gamesBehind",
+                "type": "gamesbehind",
+                "displayValue": "17.5"
+              },
+              {
+                "name": "losses",
+                "type": "losses",
+                "displayValue": "23"
+              },
+              {
+                "name": "playoffSeed",
+                "type": "playoffseed",
+                "displayValue": "13"
+              },
+              {
+                "name": "streak",
+                "type": "streak",
+                "displayValue": "L5"
+              },
+              {
+                "name": "wins",
+                "type": "wins",
+                "displayValue": "7"
+              }
+            ]
+          },
+          {
+            "team": {
+              "abbreviation": "NO",
+              "displayName": "New Orleans Pelicans",
+              "logos": [
+                {
+                  "href": "https://a.espncdn.com/i/teamlogos/nba/500/no.png",
+                  "width": 500,
+                  "height": 500,
+                  "alt": "",
+                  "rel": [
+                    "full",
+                    "default"
+                  ],
+                  "lastUpdated": "2024-06-25T21:17Z"
+                }
+              ]
+            },
+            "stats": [
+              {
+                "name": "gamesBehind",
+                "type": "gamesbehind",
+                "displayValue": "17"
+              },
+              {
+                "name": "losses",
+                "type": "losses",
+                "displayValue": "23"
+              },
+              {
+                "name": "playoffSeed",
+                "type": "playoffseed",
+                "displayValue": "12"
+              },
+              {
+                "name": "streak",
+                "type": "streak",
+                "displayValue": "L5"
+              },
+              {
+                "name": "wins",
+                "type": "wins",
+                "displayValue": "8"
+              }
+            ]
+          },
+          {
+            "team": {
+              "abbreviation": "PHX",
+              "displayName": "Phoenix Suns",
+              "logos": [
+                {
+                  "href": "https://a.espncdn.com/i/teamlogos/nba/500/phx.png",
+                  "width": 500,
+                  "height": 500,
+                  "alt": "",
+                  "rel": [
+                    "full",
+                    "default"
+                  ],
+                  "lastUpdated": "2024-06-25T21:17Z"
+                }
+              ]
+            },
+            "stats": [
+              {
+                "name": "gamesBehind",
+                "type": "gamesbehind",
+                "displayValue": "9"
+              },
+              {
+                "name": "losses",
+                "type": "losses",
+                "displayValue": "14"
+              },
+              {
+                "name": "playoffSeed",
+                "type": "playoffseed",
+                "displayValue": "11"
+              },
+              {
+                "name": "streak",
+                "type": "streak",
+                "displayValue": "W5"
+              },
+              {
+                "name": "wins",
+                "type": "wins",
+                "displayValue": "15"
+              }
+            ]
+          },
+          {
+            "team": {
+              "abbreviation": "OKC",
+              "displayName": "Oklahoma City Thunder",
+              "logos": [
+                {
+                  "href": "https://a.espncdn.com/i/teamlogos/nba/500/okc.png",
+                  "width": 500,
+                  "height": 500,
+                  "alt": "",
+                  "rel": [
+                    "full",
+                    "default"
+                  ],
+                  "lastUpdated": "2024-06-25T21:17Z"
+                }
+              ]
+            },
+            "stats": [
+              {
+                "name": "gamesBehind",
+                "type": "gamesbehind",
+                "displayValue": "8.5"
+              },
+              {
+                "name": "losses",
+                "type": "losses",
+                "displayValue": "13"
+              },
+              {
+                "name": "playoffSeed",
+                "type": "playoffseed",
+                "displayValue": "9"
+              },
+              {
+                "name": "streak",
+                "type": "streak",
+                "displayValue": "W1"
+              },
+              {
+                "name": "wins",
+                "type": "wins",
+                "displayValue": "15"
+              }
+            ]
+          },
+          {
+            "team": {
+              "abbreviation": "GS",
+              "displayName": "Golden State Warriors",
+              "logos": [
+                {
+                  "href": "https://a.espncdn.com/i/teamlogos/nba/500/gs.png",
+                  "width": 500,
+                  "height": 500,
+                  "alt": "",
+                  "rel": [
+                    "full",
+                    "default"
+                  ],
+                  "lastUpdated": "2024-06-25T21:17Z"
+                }
+              ]
+            },
+            "stats": [
+              {
+                "name": "gamesBehind",
+                "type": "gamesbehind",
+                "displayValue": "8.5"
+              },
+              {
+                "name": "losses",
+                "type": "losses",
+                "displayValue": "13"
+              },
+              {
+                "name": "playoffSeed",
+                "type": "playoffseed",
+                "displayValue": "10"
+              },
+              {
+                "name": "streak",
+                "type": "streak",
+                "displayValue": "W1"
+              },
+              {
+                "name": "wins",
+                "type": "wins",
+                "displayValue": "15"
+              }
+            ]
+          },
+          {
+            "team": {
+              "abbreviation": "DEN",
+              "displayName": "Denver Nuggets",
+              "logos": [
+                {
+                  "href": "https://a.espncdn.com/i/teamlogos/nba/500/den.png",
+                  "width": 500,
+                  "height": 500,
+                  "alt": "",
+                  "rel": [
+                    "full",
+                    "default"
+                  ],
+                  "lastUpdated": "2024-06-25T21:17Z"
+                }
+              ]
+            },
+            "stats": [
+              {
+                "name": "gamesBehind",
+                "type": "gamesbehind",
+                "displayValue": "8"
+              },
+              {
+                "name": "losses",
+                "type": "losses",
+                "displayValue": "12"
+              },
+              {
+                "name": "playoffSeed",
+                "type": "playoffseed",
+                "displayValue": "8"
+              },
+              {
+                "name": "streak",
+                "type": "streak",
+                "displayValue": "W1"
+              },
+              {
+                "name": "wins",
+                "type": "wins",
+                "displayValue": "15"
+              }
+            ]
+          },
+          {
+            "team": {
+              "abbreviation": "DAL",
+              "displayName": "Dallas Mavericks",
+              "logos": [
+                {
+                  "href": "https://a.espncdn.com/i/teamlogos/nba/500/dal.png",
+                  "width": 500,
+                  "height": 500,
+                  "alt": "",
+                  "rel": [
+                    "full",
+                    "default"
+                  ],
+                  "lastUpdated": "2024-06-25T21:17Z"
+                }
+              ]
+            },
+            "stats": [
+              {
+                "name": "gamesBehind",
+                "type": "gamesbehind",
+                "displayValue": "7"
+              },
+              {
+                "name": "losses",
+                "type": "losses",
+                "displayValue": "11"
+              },
+              {
+                "name": "playoffSeed",
+                "type": "playoffseed",
+                "displayValue": "6"
+              },
+              {
+                "name": "streak",
+                "type": "streak",
+                "displayValue": "W1"
+              },
+              {
+                "name": "wins",
+                "type": "wins",
+                "displayValue": "16"
+              }
+            ]
+          },
+          {
+            "team": {
+              "abbreviation": "POR",
+              "displayName": "Portland Trail Blazers",
+              "logos": [
+                {
+                  "href": "https://a.espncdn.com/i/teamlogos/nba/500/por.png",
+                  "width": 500,
+                  "height": 500,
+                  "alt": "",
+                  "rel": [
+                    "full",
+                    "default"
+                  ],
+                  "lastUpdated": "2024-06-25T21:17Z"
+                }
+              ]
+            },
+            "stats": [
+              {
+                "name": "gamesBehind",
+                "type": "gamesbehind",
+                "displayValue": "7"
+              },
+              {
+                "name": "losses",
+                "type": "losses",
+                "displayValue": "12"
+              },
+              {
+                "name": "playoffSeed",
+                "type": "playoffseed",
+                "displayValue": "7"
+              },
+              {
+                "name": "streak",
+                "type": "streak",
+                "displayValue": "L1"
+              },
+              {
+                "name": "wins",
+                "type": "wins",
+                "displayValue": "17"
+              }
+            ]
+          },
+          {
+            "team": {
+              "abbreviation": "MEM",
+              "displayName": "Memphis Grizzlies",
+              "logos": [
+                {
+                  "href": "https://a.espncdn.com/i/teamlogos/nba/500/mem.png",
+                  "width": 500,
+                  "height": 500,
+                  "alt": "",
+                  "rel": [
+                    "full",
+                    "default"
+                  ],
+                  "lastUpdated": "2024-06-25T21:17Z"
+                }
+              ]
+            },
+            "stats": [
+              {
+                "name": "gamesBehind",
+                "type": "gamesbehind",
+                "displayValue": "5"
+              },
+              {
+                "name": "losses",
+                "type": "losses",
+                "displayValue": "11"
+              },
+              {
+                "name": "playoffSeed",
+                "type": "playoffseed",
+                "displayValue": "5"
+              },
+              {
+                "name": "streak",
+                "type": "streak",
+                "displayValue": "W1"
+              },
+              {
+                "name": "wins",
+                "type": "wins",
+                "displayValue": "20"
+              }
+            ]
+          },
+          {
+            "team": {
+              "abbreviation": "MIN",
+              "displayName": "Minnesota Timberwolves",
+              "logos": [
+                {
+                  "href": "https://a.espncdn.com/i/teamlogos/nba/500/min.png",
+                  "width": 500,
+                  "height": 500,
+                  "alt": "",
+                  "rel": [
+                    "full",
+                    "default"
+                  ],
+                  "lastUpdated": "2026-06-22T17:28Z"
+                }
+              ]
+            },
+            "stats": [
+              {
+                "name": "gamesBehind",
+                "type": "gamesbehind",
+                "displayValue": "4.5"
+              },
+              {
+                "name": "losses",
+                "type": "losses",
+                "displayValue": "10"
+              },
+              {
+                "name": "playoffSeed",
+                "type": "playoffseed",
+                "displayValue": "4"
+              },
+              {
+                "name": "streak",
+                "type": "streak",
+                "displayValue": "L3"
+              },
+              {
+                "name": "wins",
+                "type": "wins",
+                "displayValue": "20"
+              }
+            ]
+          },
+          {
+            "team": {
+              "abbreviation": "HOU",
+              "displayName": "Houston Rockets",
+              "logos": [
+                {
+                  "href": "https://a.espncdn.com/i/teamlogos/nba/500/hou.png",
+                  "width": 500,
+                  "height": 500,
+                  "alt": "",
+                  "rel": [
+                    "full",
+                    "default"
+                  ],
+                  "lastUpdated": "2026-07-01T17:56Z"
+                }
+              ]
+            },
+            "stats": [
+              {
+                "name": "gamesBehind",
+                "type": "gamesbehind",
+                "displayValue": "3"
+              },
+              {
+                "name": "losses",
+                "type": "losses",
+                "displayValue": "8"
+              },
+              {
+                "name": "playoffSeed",
+                "type": "playoffseed",
+                "displayValue": "3"
+              },
+              {
+                "name": "streak",
+                "type": "streak",
+                "displayValue": "L1"
+              },
+              {
+                "name": "wins",
+                "type": "wins",
+                "displayValue": "21"
+              }
+            ]
+          },
+          {
+            "team": {
+              "abbreviation": "LAL",
+              "displayName": "Los Angeles Lakers",
+              "logos": [
+                {
+                  "href": "https://a.espncdn.com/i/teamlogos/nba/500/lal.png",
+                  "width": 500,
+                  "height": 500,
+                  "alt": "",
+                  "rel": [
+                    "full",
+                    "default"
+                  ],
+                  "lastUpdated": "2024-06-25T21:17Z"
+                }
+              ]
+            },
+            "stats": [
+              {
+                "name": "gamesBehind",
+                "type": "gamesbehind",
+                "displayValue": "1"
+              },
+              {
+                "name": "losses",
+                "type": "losses",
+                "displayValue": "6"
+              },
+              {
+                "name": "playoffSeed",
+                "type": "playoffseed",
+                "displayValue": "2"
+              },
+              {
+                "name": "streak",
+                "type": "streak",
+                "displayValue": "W5"
+              },
+              {
+                "name": "wins",
+                "type": "wins",
+                "displayValue": "23"
+              }
+            ]
+          },
+          {
+            "team": {
+              "abbreviation": "SA",
+              "displayName": "San Antonio Spurs",
+              "logos": [
+                {
+                  "href": "https://a.espncdn.com/i/teamlogos/nba/500/sa.png",
+                  "width": 500,
+                  "height": 500,
+                  "alt": "",
+                  "rel": [
+                    "full",
+                    "default"
+                  ],
+                  "lastUpdated": "2024-06-25T21:17Z"
+                }
+              ]
+            },
+            "stats": [
+              {
+                "name": "gamesBehind",
+                "type": "gamesbehind",
+                "displayValue": "-"
+              },
+              {
+                "name": "losses",
+                "type": "losses",
+                "displayValue": "6"
+              },
+              {
+                "name": "playoffSeed",
+                "type": "playoffseed",
+                "displayValue": "1"
+              },
+              {
+                "name": "streak",
+                "type": "streak",
+                "displayValue": "W2"
+              },
+              {
+                "name": "wins",
+                "type": "wins",
+                "displayValue": "25"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}
