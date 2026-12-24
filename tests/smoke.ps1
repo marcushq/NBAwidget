@@ -13,6 +13,8 @@ public static class W {
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowText(IntPtr h, System.Text.StringBuilder s, int n);
   [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+  [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int height, uint flags);
+  [DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr h, int index);
   [DllImport("user32.dll")] public static extern IntPtr SetParent(IntPtr child, IntPtr parent);
   [DllImport("user32.dll")] public static extern bool MoveWindow(IntPtr h, int x, int y, int w, int height, bool repaint);
   [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
@@ -373,9 +375,9 @@ try {
     $other = [System.Windows.Forms.Form]@{ FormBorderStyle = 'None'; StartPosition = 'Manual'; ShowInTaskbar = $false; TopMost = $true; BackColor = 'Green' }
     $other.Show()
     if ($kind -eq 'inside') { [void][W]::SetParent($other.Handle, $taskbar); [void][W]::MoveWindow($other.Handle, 0, 4, 120, 40, $true) }
-    else { [void][W]::MoveWindow($other.Handle, $b.Left, $b.Top + 4, 120, 40, $true) }
+    else { [void][W]::SetWindowPos($other.Handle, [IntPtr]-1, $b.Left, $b.Top + 4, 120, 40, 0x50) }
     [System.Windows.Forms.Application]::DoEvents()
-    "Other:   $kind the taskbar at $(Text (Rect $other.Handle))"
+    "Other:   $kind the taskbar at $(Text (Rect $other.Handle)), shown $([W]::IsWindowVisible($other.Handle)), topmost $([W]::GetWindowLong($other.Handle, -20) -band 8)"
     WaitFor "the widget makes room for a program $kind the taskbar" {
       [System.Windows.Forms.Application]::DoEvents(); (Rect (Find $widget)).Left -ge (Rect $other.Handle).Right }
     Shot "beside$kind"
