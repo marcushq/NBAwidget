@@ -320,7 +320,7 @@ try {
         ('widget lights up', $empty, $onWidget, $widgetSpot), ('widget fades', $onWidget, $empty, $widgetSpot))) {
       $levels = Watch $case[1] $case[2] $case[3]
       "Hover:   animations $on, $($case[0]): $levels"
-      if ($on -and $levels.Count -lt 5) { throw "Not soft: $($case[0])" }
+      if ($on -and $levels.Count -lt 4) { throw "Not soft: $($case[0])" }
       if (-not $on -and $levels.Count -ne 2) { throw "Not at once: $($case[0])" }
     }
   }

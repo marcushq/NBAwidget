@@ -1,4 +1,4 @@
-//! Team colors that stay visible on the black background.
+//! Team colors that stay visible on the dark background.
 
 /// Red, green and blue as amounts of light.
 fn linear(rgb: u32) -> [f32; 3] {
@@ -39,7 +39,7 @@ fn both_tints(colors: &[u32]) -> Option<[u32; 2]> {
     let (first, second) = if !colorful(first) && colorful(second) { (second, first) } else { (first, second) };
     // White and cream would be so bright on the dark background that text on them is hard to read.
     let soften = |color| {
-        let bright = contrast(color, BACKGROUND) > 7.5;
+        let bright = contrast(color, BACKGROUND) > 5.5;
         if bright { [16, 8, 0].iter().fold(0, |c, shift| c | (color >> shift & 0xFF) * 4 / 5 << shift) } else { color }
     };
     Some([until(soften(first), 1.6)?, until(soften(second), 1.6)?])
@@ -72,10 +72,10 @@ fn colorful(color: u32) -> bool {
 }
 
 /// How strong a tint is at its edge, from 0 to 255: the text on it must stay readable.
-pub const TINT_ALPHA: u32 = 0x58;
+pub const TINT_ALPHA: u32 = 0x48;
 
-/// A card on the black window.
-const BACKGROUND: u32 = 0x18_1818;
+/// A card in the window.
+const BACKGROUND: u32 = 0x30_302E;
 
 /// Mixed with white as little as needed for this contrast.
 fn until(first: u32, least: f32) -> Option<u32> {
@@ -105,15 +105,15 @@ mod tests {
 
     #[test]
     fn text_on_a_tint_is_readable() {
-        // Soft white, as in win/games.rs, on a card under the mouse at the strongest point of the tint.
+        // Soft white, as in panel.rs, on a card under the mouse at the strongest point of the tint.
         let mix = |over: u32, under: u32, alpha: u32| (over * alpha + under * (255 - alpha)) / 255;
         for (abbreviation, _) in crate::teams::ALL {
             for color in both_tints(colors(abbreviation)).unwrap() {
                 let (mut back, mut front) = (0, 0);
                 for shift in [16, 8, 0] {
-                    let tinted = mix(color >> shift & 0xFF, 0x25, TINT_ALPHA);
+                    let tinted = mix(color >> shift & 0xFF, 0x39, TINT_ALPHA);
                     back |= tinted << shift;
-                    front |= mix(0xFF, tinted, 0xC5) << shift;
+                    front |= mix(0xF5, tinted, 0xD8) << shift;
                 }
                 let ratio = contrast(front, back);
                 assert!(ratio >= 4.5, "{abbreviation}: {ratio}");

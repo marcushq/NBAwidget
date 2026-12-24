@@ -519,23 +519,23 @@ fn has_leaders(game: &Game) -> bool {
     [&game.away, &game.home].iter().any(|team| team.leaders.iter().any(Option::is_some))
 }
 
-// Always black, whatever the colors of Windows. SOFT on a card is 11:1.
+// Always a warm dark gray, whatever the colors of Windows: easier on the eyes than black.
 /// A light blue, like that of Windows on dark backgrounds.
 pub const ACCENT: u32 = 0xFF60_CDFF;
-const BACKGROUND: u32 = 0xFF0A_0A0A;
+const BACKGROUND: u32 = 0xFF26_2624;
 const BORDER: u32 = 0x2EFF_FFFF;
-const CARD: u32 = 0x0FFF_FFFF;
+const CARD: u32 = 0x0CFF_FFFF;
 /// Added to the card's own white.
 const HOVER_ON_CARD: u32 = 0x0A00_0000;
 const HOVER: u32 = 0x16FF_FFFF;
 const STROKE: u32 = 0x14FF_FFFF;
-const TEXT: u32 = 0xFFFF_FFFF;
-const SOFT: u32 = 0xC5FF_FFFF;
+const TEXT: u32 = 0xFFFA_F9F5;
+const SOFT: u32 = 0xD8FA_F9F5;
 /// Only for lines and what cannot be used.
 const FAINT: u32 = 0x5DFF_FFFF;
 const ON_ACCENT: u32 = 0xFF00_0000;
 const STAR: u32 = 0xFFFF_C83D;
-const LIVE: u32 = 0xFFFF_7B7B;
+const LIVE: u32 = 0xFFFF_9999;
 
 /// Draws in units of 100% scale.
 struct Pen<'a> {
@@ -766,7 +766,7 @@ impl Pen<'_> {
     /// One look per state. `align`: 1 around x, 2 up to x.
     fn pill(&self, state: State, status: &str, x: f32, y: f32, align: i32) {
         let (color, back) = match state {
-            State::Live => (LIVE, 0x33FF_5050),
+            State::Live => (LIVE, 0x2EFF_5050),
             State::Scheduled => (ACCENT, 0x2960_CDFF),
             State::Finished => (SOFT, 0x1AFF_FFFF),
         };
