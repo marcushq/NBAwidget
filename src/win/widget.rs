@@ -104,7 +104,7 @@ pub fn draw(look: &Look, fonts: &Fonts, logos: &Logos) -> Canvas {
     };
 
     // Names stay the same during a game and take only the room they need, so that the gaps on both sides are equal.
-    // Scores and the clock have minimum widths, which keep the text from jumping around as they change.
+    // Both scores get the room of the longer one, and the clock has a minimum width, so that the text rarely moves.
     let scheduled = away.score.is_none();
     let font = |side: &Side| if side.leads { &fonts.strong_widget } else { &fonts.widget };
     let name_width = |side: &Side| fonts.width(&side.name, font(side)) + 1.0;
@@ -114,7 +114,7 @@ pub fn draw(look: &Look, fonts: &Fonts, logos: &Logos) -> Canvas {
     let gap = if scheduled { 8.0 * s } else { 5.0 * s };
 
     let (away_name_width, home_name_width) = (name_width(away), name_width(home));
-    let score_width = |text: &str| if text.is_empty() { 0.0 } else { (fonts.width(text, &fonts.widget_score) + 1.0).max(23.0 * s) + 6.0 * s };
+    let score_width = |text: &str| if text.is_empty() { 0.0 } else { fonts.width(text, &fonts.widget_score) + 1.0 + 10.0 * s };
     let score_width = score_width(&away_score).max(score_width(&home_score));
     // The digits have only one weight, so the team behind has a softer score.
     let score_color = |other: &Side| if other.leads { soft } else { strong };
@@ -148,12 +148,12 @@ pub fn draw(look: &Look, fonts: &Fonts, logos: &Logos) -> Canvas {
     x += logo;
     text(x, away_name_width, &away.name, font(away), strong, 0);
     x += away_name_width;
-    light(x + 6.0 * s, away_score_width - 6.0 * s, look.flash[0]);
+    light(x + 6.0 * s, away_score_width - 2.0 * s, look.flash[0]);
     text(x, away_score_width, &away_score, &fonts.widget_score, score_color(home), 2);
     x += away_score_width + gap;
     text(x, separator_width, separator, &fonts.widget, soft, 0);
     x += separator_width + gap;
-    light(x, home_score_width - 6.0 * s, look.flash[1]);
+    light(x - 4.0 * s, home_score_width - 2.0 * s, look.flash[1]);
     text(x, home_score_width, &home_score, &fonts.widget_score, score_color(away), 0);
     x += home_score_width;
     text(x, home_name_width, &home.name, font(home), strong, 0);
