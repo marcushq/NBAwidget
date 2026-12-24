@@ -4,7 +4,7 @@ Tỉ số NBA trực tiếp trên taskbar Windows 10/11 và thanh menu macOS 11 
 
 ## Dùng thử trên Windows
 
-Tải `NbaWidget-windows.zip` ở mục [Releases](../../releases/latest), giải nén rồi chạy `NbaWidget.exe` (không cần cài gì thêm).
+Tải `HoopsBar-windows.zip` ở mục [Releases](../../releases/latest), giải nén rồi chạy `HoopsBar.exe` (không cần cài gì thêm). Hoops Bar là bản phát hành công khai, không có logo đội; hướng dẫn dưới đây đúng cho cả hai bản, riêng thư mục lưu có tên `HoopsBar` thay cho `NbaWidget`.
 
 File chưa ký số nên SmartScreen có thể cảnh báo. Trước khi giải nén, bấm phải vào file zip → Properties → đánh dấu **Unblock**; hoặc bấm More info → Run anyway.
 
@@ -17,11 +17,11 @@ File chưa ký số nên SmartScreen có thể cảnh báo. Trước khi giải 
 - Cài đặt: đội theo dõi (có ngôi sao), vị trí trái/phải trên taskbar, chạy cùng Windows. Lưu tại `%AppData%\NbaWidget\settings.json`.
 - Mất kết nối: chữ trên taskbar mờ đi, bảng báo dữ liệu có thể đã cũ và giờ cập nhật cuối.
 
-Logo đội được tải từ ESPN một lần rồi lưu ở `%LocalAppData%\NbaWidget\logos`.
+Bản có logo: logo đội được tải từ ESPN một lần rồi lưu ở `%LocalAppData%\NbaWidget\logos`.
 
 ## Dùng thử trên macOS
 
-Tải `NbaWidget-mac.zip` ở mục [Releases](../../releases/latest), giải nén, kéo **NBA Widget** vào thư mục Ứng dụng (Applications) rồi mở. App chưa được Apple xác nhận nên lần đầu bị chặn: vào Cài đặt hệ thống → Quyền riêng tư & Bảo mật, kéo xuống cuối, bấm "Vẫn mở" (Open Anyway).
+Tải `HoopsBar-mac.zip` ở mục [Releases](../../releases/latest), giải nén, kéo **Hoops Bar** vào thư mục Ứng dụng (Applications) rồi mở. App chưa được Apple xác nhận nên lần đầu bị chặn: vào Cài đặt hệ thống → Quyền riêng tư & Bảo mật, kéo xuống cuối, bấm "Vẫn mở" (Open Anyway).
 
 - Tỉ số nằm trên thanh menu, không có icon ở Dock. Bấm trái mở bảng, bấm phải mở menu. Giữ ⌘ rồi kéo để đổi chỗ.
 - Bảng, bàn phím và cách theo dõi giống bản Windows. Không có lăn chuột đổi trận trên thanh menu.
