@@ -266,6 +266,10 @@ try {
   # Every state of a game, with Los Angeles followed. The debug build takes its scores from a file.
   New-Item -ItemType Directory -Force (Split-Path $settingsFile) | Out-Null
   Set-Content $settingsFile '{"FavoriteTeams":["LAL","MIN","DEN"],"Side":"Left"}'
+  # Without the search box there is room for the logos.
+  Set-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Search SearchboxTaskbarMode 0
+  Stop-Process -Name explorer -Force; Start-Sleep 4
+  if (-not (Get-Process explorer -ErrorAction Ignore)) { Start-Process explorer; Start-Sleep 4 }
   $env:NBAWIDGET_SCORES = "$PWD/scores.json"
   $feed = Get-Content tests/fixtures/espn-scoreboard.json -Raw -Encoding utf8
   Set-Content $env:NBAWIDGET_SCORES $feed
@@ -327,6 +331,38 @@ try {
   [void][W]::SystemParametersInfo(0x1043, 0, [IntPtr]1, 0)
   "MEMORY hovering: CPU $([int]((Get-Process -Id $app.Id).TotalProcessorTime.TotalMilliseconds - $cpu)) ms for 16 moves"
   'OK: hovering is soft'
+
+  # What is on the widget, as groups of pixels, and the gaps between them.
+  function Gaps($what) {
+    Start-Sleep -Milliseconds 600
+    $r = Rect (Find $widget); $width = $r.Right - $r.Left; $height = 24; $image = [System.Drawing.Bitmap]::new($width, $height)
+    [System.Drawing.Graphics]::FromImage($image).CopyFromScreen($r.Left, [int](($r.Top + $r.Bottom - $height) / 2), 0, 0, $image.Size)
+    $groups = @(); $last = -99
+    foreach ($x in 0..($width - 1)) {
+      $back = $image.GetPixel($x, 0); $ink = $false
+      foreach ($y in 1..($height - 1)) { if ([Math]::Abs($image.GetPixel($x, $y).G - $back.G) -gt 60) { $ink = $true; break } }
+      if ($ink) { if ($x - $last -gt 6) { $groups += , @($x, $x) } else { $groups[-1][1] = $x }; $last = $x }
+    }
+    $script:gaps = @(for ($i = 1; $i -lt $groups.Count; $i++) { $groups[$i][0] - $groups[$i - 1][1] - 1 })
+    Write-Host "Gaps:    $what, $width wide, from $($groups[0][0]) to $($groups[-1][1]): $script:gaps"
+  }
+  [void][W]::SetCursorPos($empty[0], $empty[1])
+  Gaps 'live'
+  Shot 'widgetlive'
+  ClickPanel 100 346
+  Start-Sleep 1
+  Keys 'p'
+  WaitFor 'P shows a game that has not started' { (Title $widget) -like 'TOR @ WSH*' }
+  [void][W]::SetCursorPos($empty[0], $empty[1])
+  Gaps 'scheduled'
+  Shot 'widgetnext'
+  $at = if ($gaps.Count -ge 5) { 1 } else { 0 } # after the logo, if there is room for one
+  if ([Math]::Abs($gaps[$at] - $gaps[$at + 1]) -gt 2) { throw 'The @ is not in the middle' }
+  'OK: the @ is in the middle'
+  Keys 'p'
+  WaitFor 'P shows the followed team again' { (Title $widget) -like 'IND *' }
+  ClickPanel 100 346
+  Start-Sleep 1
 
   # The finished game is the last row.
   ClickPanel 100 438

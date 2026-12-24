@@ -103,22 +103,27 @@ pub fn draw(look: &Look, fonts: &Fonts, logos: &Logos) -> Canvas {
         Content::Game { away, home, status } => (away, home, status),
     };
 
-    // Minimum widths keep the text from jumping around as the numbers change.
+    // Names stay the same during a game and take only the room they need, so that the gaps on both sides are equal.
+    // Scores and the clock have minimum widths, which keep the text from jumping around as they change.
+    let scheduled = away.score.is_none();
     let font = |side: &Side| if side.leads { &fonts.strong_widget } else { &fonts.widget };
     let width = |text: &str, side: &Side, minimum: f32| (fonts.width(text, font(side)) + 1.0).max(minimum * s);
     let score = |side: &Side| side.score.map(|n| n.to_string()).unwrap_or_default();
     let (away_score, home_score) = (score(away), score(home));
-    let separator = if away.score.is_some() { "-" } else { "@" };
+    let separator = if scheduled { "@" } else { "-" };
+    let gap = if scheduled { 8.0 * s } else { 5.0 * s };
 
-    let (away_name_width, home_name_width) = (width(&away.name, away, 32.0), width(&home.name, home, 32.0));
+    let (away_name_width, home_name_width) = (width(&away.name, away, 0.0), width(&home.name, home, 0.0));
     let score_width = |text: &str, side| if text.is_empty() { 0.0 } else { width(text, side, 26.0) + 6.0 * s };
-    let (away_score_width, home_score_width) = (score_width(&away_score, away), score_width(&home_score, home));
+    let score_width = score_width(&away_score, away).max(score_width(&home_score, home));
+    let (away_score_width, home_score_width) = (score_width, score_width);
     let separator_width = fonts.width(separator, &fonts.widget) + 1.0;
-    let show_status = look.detail != Detail::ScoreOnly || away.score.is_none();
-    let status_width = if !show_status { 0.0 } else { (fonts.width(status, &fonts.widget) + 1.0).max(56.0 * s) + 10.0 * s };
+    let show_status = look.detail != Detail::ScoreOnly || scheduled;
+    let least = if scheduled { 0.0 } else { 56.0 * s };
+    let status_width = if show_status { (fonts.width(status, &fonts.widget) + 1.0).max(least) + 4.0 * s } else { 0.0 };
 
     let logo = if look.detail == Detail::Full { (logo::WIDTH * s).round() + 2.0 * s } else { 0.0 };
-    let total = 10.0 * s + logo + away_name_width + away_score_width + 10.0 * s + separator_width
+    let total = 10.0 * s + logo + away_name_width + away_score_width + 2.0 * gap + separator_width
         + home_score_width + home_name_width + 6.0 * s + logo + status_width + 10.0 * s;
     let canvas = blank(total, look);
 
@@ -139,24 +144,22 @@ pub fn draw(look: &Look, fonts: &Fonts, logos: &Logos) -> Canvas {
     };
     image(x, away);
     x += logo;
-    // Without logos the names stand next to the scores.
-    let hug = logo == 0.0;
-    text(x, away_name_width, &away.name, font(away), strong, if hug { 2 } else { 0 });
+    text(x, away_name_width, &away.name, font(away), strong, 0);
     x += away_name_width;
     light(x + 6.0 * s, away_score_width - 6.0 * s, look.flash[0]);
     text(x, away_score_width, &away_score, font(away), strong, 2);
-    x += away_score_width + 5.0 * s;
+    x += away_score_width + gap;
     text(x, separator_width, separator, &fonts.widget, soft, 0);
-    x += separator_width + 5.0 * s;
+    x += separator_width + gap;
     light(x, home_score_width - 6.0 * s, look.flash[1]);
     text(x, home_score_width, &home_score, font(home), strong, 0);
     x += home_score_width;
-    text(x, home_name_width, &home.name, font(home), strong, if hug { 0 } else { 2 });
+    text(x, home_name_width, &home.name, font(home), strong, 0);
     x += home_name_width + if logo > 0.0 { 2.0 * s } else { 0.0 };
     image(x, home);
     x += logo + if logo > 0.0 { 4.0 * s } else { 6.0 * s };
     if show_status {
-        text(x, status_width, status, &fonts.widget, soft, 0);
+        text(x + 4.0 * s, status_width - 4.0 * s, status, &fonts.widget, soft, 0);
     }
     canvas
 }
