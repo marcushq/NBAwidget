@@ -329,6 +329,9 @@ impl App {
                 let Some(games) = &mut self.games else { return };
                 if games.point_at(at) {
                     self.draw_games();
+                    if self.games.as_ref().is_some_and(Panel::animating) {
+                        self.shell.start_timer(Timer::Panel);
+                    }
                 }
             }
             Event::Click(x, y) => {

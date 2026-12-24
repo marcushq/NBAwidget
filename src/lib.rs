@@ -6,6 +6,7 @@ pub mod details;
 pub mod espn;
 pub mod flash;
 pub mod game;
+pub mod hover;
 pub mod logo;
 pub mod room;
 pub mod schedule;

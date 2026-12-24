@@ -9,6 +9,7 @@ use crate::platform::util::{animations_on, to_local};
 use crate::platform::{AUTOSTART_SWITCH, BAR, WIDGET_SWITCH};
 use nbacore::details::{Details, Player};
 use nbacore::game::{Game, LocalTime, State, Team};
+use nbacore::hover::Hover;
 use nbacore::slate::Slate;
 use nbacore::standings::Row;
 use nbacore::{color, logo, teams};
@@ -166,6 +167,7 @@ pub struct Panel {
     scale: f32,
     /// Under the mouse or chosen with the arrow keys.
     pub selected: Option<Item>,
+    hover: Hover<Item>,
     /// The last one that was; the keyboard goes on from there.
     last: Option<Item>,
     /// Everything that can be clicked, from top to bottom, at 100% scale.
@@ -191,7 +193,7 @@ pub struct Panel {
 impl Panel {
     pub fn open(shell: &Shell) -> Panel {
         Panel {
-            window: PanelWindow::open(shell), scale: shell.scale(), selected: None, last: None, hits: vec![], page_top: 0.0,
+            window: PanelWindow::open(shell), scale: shell.scale(), selected: None, hover: Hover::new(), last: None, hits: vec![], page_top: 0.0,
             page_height: 0.0, scroll: 0.0, focus: false, reveal: false, heights: vec![], animation: None, mouse: (0, 0),
             tooltip_item: None, title: String::new(), title_of: (None, String::new()), canvas: None,
         }
@@ -218,7 +220,7 @@ impl Panel {
     }
 
     pub fn animating(&self) -> bool {
-        self.animation.is_some()
+        self.animation.is_some() || self.hover.active()
     }
 
     pub fn item_at(&self, x: i32, y: i32) -> Option<Item> {
@@ -349,6 +351,8 @@ impl Panel {
         self.scroll = self.scroll.clamp(0.0, (full - self.page_height).max(0.0));
         self.hits.clear();
         self.last = self.current();
+        // The keyboard's outline moves at once, and its light with it.
+        self.hover.advance(self.selected, Instant::now(), !self.focus && animations_on());
 
         let (width, height) = ((WIDTH * s) as i32, (total * s) as i32);
         let canvas = match self.canvas.take() {
@@ -360,7 +364,7 @@ impl Panel {
         let (background, border) = self.window.glass().map_or((BACKGROUND, Some(BORDER)), |shade| (shade, None));
         canvas.round_rect(whole, WINDOW_RADIUS * s, background, border);
         let page = (self.page_top, self.page_top + self.page_height);
-        let mut pen = Pen { canvas: &canvas, fonts, logos, s, page, hits: &mut self.hits, selected: self.selected };
+        let mut pen = Pen { canvas: &canvas, fonts, logos, s, page, hits: &mut self.hits, hover: &self.hover };
 
         pen.top_bar(content);
         pen.clip(page.0, page.1);
@@ -430,6 +434,11 @@ impl Panel {
 pub fn eased(start: Instant) -> f32 {
     let left = (1.0 - start.elapsed().as_secs_f32() / ANIMATION.as_secs_f32()).max(0.0);
     1.0 - left * left * left
+}
+
+/// A color with only a part of its opacity.
+fn faded(color: u32, level: f32) -> u32 {
+    color & 0x00FF_FFFF | (((color >> 24) as f32 * level).round() as u32) << 24
 }
 
 /// A part of the games page.
@@ -516,8 +525,9 @@ pub const ACCENT: u32 = 0xFF60_CDFF;
 const BACKGROUND: u32 = 0xFF0A_0A0A;
 const BORDER: u32 = 0x2EFF_FFFF;
 const CARD: u32 = 0x0FFF_FFFF;
-const CARD_HOVER: u32 = 0x1CFF_FFFF;
-const HOVER: u32 = 0x1AFF_FFFF;
+/// Added to the card's own white.
+const HOVER_ON_CARD: u32 = 0x0A00_0000;
+const HOVER: u32 = 0x16FF_FFFF;
 const STROKE: u32 = 0x14FF_FFFF;
 const TEXT: u32 = 0xFFFF_FFFF;
 const SOFT: u32 = 0xC5FF_FFFF;
@@ -536,7 +546,7 @@ struct Pen<'a> {
     /// Top and bottom of the page.
     page: (f32, f32),
     hits: &'a mut Vec<Hit>,
-    selected: Option<Item>,
+    hover: &'a Hover<Item>,
 }
 
 impl Pen<'_> {
@@ -558,11 +568,12 @@ impl Pen<'_> {
         self.canvas.fill(self.area(LEFT, y, RIGHT - LEFT, 1.0 / self.s), STROKE);
     }
 
-    fn card(&self, x: f32, y: f32, width: f32, height: f32, hover: bool) {
+    /// `hover`: how brightly it is lit, from 0 to 1.
+    fn card(&self, x: f32, y: f32, width: f32, height: f32, hover: f32) {
         // Half a pixel in, so the one-pixel outline is sharp.
         let mut area = self.area(x, y, width, height);
         area = rect(area.X.round() + 0.5, area.Y.round() + 0.5, area.Width.round() - 1.0, area.Height.round() - 1.0);
-        self.canvas.round_rect(area, CARD_RADIUS * self.s, if hover { CARD_HOVER } else { CARD }, Some(STROKE));
+        self.canvas.round_rect(area, CARD_RADIUS * self.s, CARD + faded(HOVER_ON_CARD, hover), Some(STROKE));
     }
 
     /// `align`: 0 left, 1 center, 2 right.
@@ -579,8 +590,9 @@ impl Pen<'_> {
     #[allow(clippy::too_many_arguments)]
     fn hit(&mut self, item: Item, label: &str, tooltip: bool, x: f32, y: f32, width: f32, height: f32) {
         self.hits.push(Hit { item, area: rect(x, y, width, height), in_page: false, label: label.into(), tooltip });
-        if self.selected == Some(item) {
-            self.fill(x, y, width, height, BUTTON_RADIUS, HOVER);
+        let light = self.hover.level(item);
+        if light > 0.0 {
+            self.fill(x, y, width, height, BUTTON_RADIUS, faded(HOVER, light));
         }
     }
 
@@ -592,7 +604,7 @@ impl Pen<'_> {
     fn button(&mut self, item: Item, text: &str, label: &str, on: bool, x: f32, y: f32, width: f32) {
         self.page_hit(item, label, label != text, rect(x, y, width, 28.0));
         let area = self.area(x + 0.5, y + 0.5, width - 1.0, 27.0);
-        let fill = if self.selected == Some(item) { HOVER } else { 0 };
+        let fill = faded(HOVER, self.hover.level(item));
         self.canvas.round_rect(area, BUTTON_RADIUS * self.s, fill, Some(if on { ACCENT } else { FAINT }));
         self.text(text, &self.fonts.small, TEXT, x, y, width, 28.0, 1);
     }
@@ -685,7 +697,7 @@ impl Pen<'_> {
     }
 
     fn message(&mut self, content: &Content, y: f32) {
-        self.card(PADDING, y, INNER, MESSAGE, false);
+        self.card(PADDING, y, INNER, MESSAGE, 0.0);
         let room = if content.failed { 84.0 } else { 0.0 };
         self.text(content.message, &self.fonts.regular, SOFT, LEFT, y, RIGHT - LEFT - room, MESSAGE, 0);
         if content.failed {
@@ -696,7 +708,7 @@ impl Pen<'_> {
     fn block(&mut self, block: &Block, y: f32, content: &Content) {
         match &block.kind {
             Kind::Offline => {
-                self.card(PADDING, y, INNER, MESSAGE, false);
+                self.card(PADDING, y, INNER, MESSAGE, 0.0);
                 self.text("Mất kết nối, dữ liệu có thể đã cũ", &self.fonts.regular, TEXT, LEFT, y, 250.0, MESSAGE, 0);
                 self.button(Item::Retry, "Thử lại", "Thử lại", false, RIGHT - 76.0, y + 10.0, 76.0);
             }
@@ -714,7 +726,7 @@ impl Pen<'_> {
                 let bottom = y + block.height;
                 let visible = bottom > self.page.0 && y < self.page.1;
                 if visible {
-                    self.card(PADDING, y, INNER, block.height, index.is_some() && self.selected == Some(item));
+                    self.card(PADDING, y, INNER, block.height, if index.is_some() { self.hover.level(item) } else { 0.0 });
                     if *large {
                         self.team_glows(game, y, block.height);
                     }
@@ -1004,7 +1016,7 @@ impl Pen<'_> {
     fn standings(&mut self, rows: &[Row], top: f32, slate: &Slate) {
         const NAME: f32 = PADDING + 51.0;
         let mut y = top;
-        self.card(PADDING, y, INNER, rows.len() as f32 * ROW + 3.0 * HEADING + PADDING, false);
+        self.card(PADDING, y, INNER, rows.len() as f32 * ROW + 3.0 * HEADING + PADDING, 0.0);
         for (index, row) in rows.iter().enumerate() {
             let group = match index {
                 0 => "Vào thẳng playoffs",
@@ -1051,7 +1063,7 @@ impl Pen<'_> {
             let on = followed.iter().any(|team| team == abbreviation);
             let label = if on { format!("{name}, đang theo dõi") } else { name.to_string() };
             self.page_hit(item, &label, true, rect(x, y, width, height));
-            self.card(x, y, width, height, self.selected == Some(item));
+            self.card(x, y, width, height, self.hover.level(item));
             self.logo(Some(&teams::logo_url(abbreviation, true)), x + (width - logo::WIDTH) / 2.0, y + 5.0);
             self.text(abbreviation, &self.fonts.small, TEXT, x, y + 28.0, width, 16.0, 1);
             if on {
@@ -1066,7 +1078,7 @@ impl Pen<'_> {
     fn switch(&mut self, item: Item, label: &str, y: f32, on: bool) {
         let read = format!("{label}, {}", if on { "đang bật" } else { "đang tắt" });
         self.page_hit(item, &read, false, rect(PADDING, y, INNER, SWITCH - 4.0));
-        self.card(PADDING, y, INNER, SWITCH - 4.0, self.selected == Some(item));
+        self.card(PADDING, y, INNER, SWITCH - 4.0, self.hover.level(item));
         self.text(label, &self.fonts.regular, TEXT, LEFT, y, INNER, SWITCH - 4.0, 0);
         let (x, y) = (RIGHT - 40.0, y + (SWITCH - 4.0 - 20.0) / 2.0);
         if on {

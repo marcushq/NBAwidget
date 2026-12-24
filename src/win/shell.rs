@@ -9,6 +9,7 @@ use super::util::*;
 use super::widget::{self, Content, Detail, Look};
 use crate::app::{self, dispatch, App, Command, Event, Key, Timer, Widget};
 use crate::worker::{self, Job};
+use nbacore::hover::Hover;
 use nbacore::room;
 use nbacore::settings::{Settings, Side};
 use std::cell::Cell;
@@ -30,6 +31,7 @@ const PLACE_TIMER: usize = 1;
 const PANEL_TIMER: usize = 2;
 const BUTTONS_TIMER: usize = 3;
 const FLASH_TIMER: usize = 4;
+const HOVER_TIMER: usize = 5;
 /// Opening or closing an app moves the taskbar's buttons; look once their animation is over.
 const BUTTONS_MS: u32 = 600;
 /// Also look regularly, for changes that move the focus nowhere.
@@ -45,6 +47,7 @@ pub enum ShellEvent {
     ForegroundChanged,
     ExplorerStarted,
     Hover(bool),
+    HoverTimer,
 }
 
 pub struct Shell {
@@ -55,7 +58,8 @@ pub struct Shell {
     width: i32,
     /// Right edge in physical pixels; None while hidden.
     right_edge: Option<i32>,
-    hover: bool,
+    under_mouse: bool,
+    hover: Hover<()>,
     buttons: Buttons,
     /// When and for which taskbar they were asked for.
     buttons_requested: Option<(Instant, i32)>,
@@ -109,7 +113,8 @@ pub fn run() {
             look: None,
             width: 0,
             right_edge: None,
-            hover: false,
+            under_mouse: false,
+            hover: Hover::new(),
             buttons: vec![],
             buttons_requested: None,
         };
@@ -187,9 +192,10 @@ impl Shell {
                 return changed;
             }
             ShellEvent::ExplorerStarted => self.tray.add(),
+            ShellEvent::HoverTimer => {}
             ShellEvent::Hover(hover) => {
-                let changed = self.hover != hover;
-                self.hover = hover;
+                let changed = self.under_mouse != hover;
+                self.under_mouse = hover;
                 return changed;
             }
         }
@@ -234,8 +240,17 @@ impl Shell {
         let room = room::find(&self.buttons, slot.bar.left, slot.right, at_left, (Detail::MINIMUM * slot.scale) as i32);
         let detail = room.map_or(Detail::ScoreOnly, |(from, to)| Detail::for_width((to - from) as f32 / slot.scale));
         let (room_left, room_right) = room.unwrap_or((slot.bar.left, slot.right));
+        self.hover.advance(self.under_mouse.then_some(()), Instant::now(), animations_on());
+        unsafe {
+            if self.hover.active() {
+                SetTimer(self.window, HOVER_TIMER, 15, None);
+            } else {
+                KillTimer(self.window, HOVER_TIMER);
+            }
+        }
         let look = Look {
-            flash: widget.flash, height, detail, scale: slot.scale, dark: self.dark, stale: widget.stale, hover: self.hover, content,
+            flash: widget.flash, height, detail, scale: slot.scale, dark: self.dark, stale: widget.stale, content,
+            hover: (self.hover.level(()) * 100.0) as u8,
         };
         let left = |width: i32| if at_left { room_left } else { room_right - width };
         if self.look.as_ref() != Some(&look) {
@@ -279,6 +294,7 @@ unsafe extern "system" fn widget_procedure(window: HWND, message: u32, wparam: W
             PLACE_TIMER => Event::Shell(ShellEvent::PlaceTimer),
             BUTTONS_TIMER => Event::Shell(ShellEvent::ButtonsTimer),
             FLASH_TIMER => Event::Timer(Timer::Flash),
+            HOVER_TIMER => Event::Shell(ShellEvent::HoverTimer),
             _ => Event::Timer(Timer::Panel),
         }),
         // SAFETY: only `Poster` sends these, each with a box it has given up.

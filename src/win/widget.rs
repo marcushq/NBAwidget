@@ -14,7 +14,8 @@ pub struct Look {
     pub scale: f32,
     pub dark: bool,
     pub stale: bool,
-    pub hover: bool,
+    /// How brightly the background is lit, from 0 to 100.
+    pub hover: u8,
     /// How brightly the away and home score are lit up, from 0 to 100.
     pub flash: [u8; 2],
     pub content: Content,
@@ -164,10 +165,11 @@ fn blank(width: f32, look: &Look) -> Canvas {
     let canvas = Canvas::new(width.ceil() as i32, look.height);
     // Shows the taskbar through, but fully transparent pixels would let clicks fall through too.
     canvas.clear(0x0100_0000);
-    if look.hover {
+    if look.hover > 0 {
         // Like the taskbar's own buttons.
         let (s, height) = (look.scale, look.height as f32);
-        let color = if look.dark { 0x14FF_FFFF } else { 0x80FF_FFFF };
+        let full = if look.dark { 0x14 } else { 0x80 };
+        let color = full * look.hover as u32 / 100 << 24 | 0x00FF_FFFF;
         canvas.round_rect(rect(2.0 * s, 4.0 * s, width - 4.0 * s, height - 8.0 * s), 4.0 * s, color, None);
     }
     canvas

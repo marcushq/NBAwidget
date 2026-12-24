@@ -14,6 +14,7 @@ public static class W {
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowText(IntPtr h, System.Text.StringBuilder s, int n);
   [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
   [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool SystemParametersInfo(uint action, uint number, IntPtr value, uint flags);
   [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
   [DllImport("user32.dll")] public static extern void mouse_event(uint flags, int x, int y, int data, IntPtr extra);
 }
@@ -299,6 +300,33 @@ try {
   if ($lit -eq $before) { throw 'A new score does not light up' }
   if ((Light) -ne $before) { throw 'The light does not go out' }
   'OK: a new score lights up and fades'
+
+  # The light under the mouse comes and goes in steps, unless animations are turned off.
+  function Watch($from, $to, $spot) { # the brightness of a spot while the mouse goes from one place to another
+    [void][W]::SetCursorPos($from[0], $from[1]); Start-Sleep -Milliseconds 700
+    $dot = [System.Drawing.Bitmap]::new(1, 1); $g = [System.Drawing.Graphics]::FromImage($dot); $seen = @()
+    $clock = [System.Diagnostics.Stopwatch]::StartNew()
+    [void][W]::SetCursorPos($to[0], $to[1])
+    while ($clock.ElapsedMilliseconds -lt 500) { $g.CopyFromScreen($spot[0], $spot[1], 0, 0, $dot.Size); $seen += $dot.GetPixel(0, 0).G }
+    , @($seen | Select-Object -Unique)
+  }
+  $r = Rect (Find $games); $bar = Rect (Find $widget)
+  $row = ($r.Left + 170), ($r.Top + 346); $empty = ($r.Left + 170), ($r.Top + 530)
+  $onWidget = ($bar.Left + 30), ($bar.Top + 24); $widgetSpot = ($bar.Left + 8), ($bar.Top + 24)
+  $cpu = (Get-Process -Id $app.Id).TotalProcessorTime.TotalMilliseconds
+  foreach ($on in 1, 0) {
+    [void][W]::SystemParametersInfo(0x1043, 0, [IntPtr]$on, 0)
+    foreach ($case in @(('row lights up', $empty, $row, $row), ('row fades', $row, $empty, $row),
+        ('widget lights up', $empty, $onWidget, $widgetSpot), ('widget fades', $onWidget, $empty, $widgetSpot))) {
+      $levels = Watch $case[1] $case[2] $case[3]
+      "Hover:   animations $on, $($case[0]): $levels"
+      if ($on -and $levels.Count -lt 5) { throw "Not soft: $($case[0])" }
+      if (-not $on -and $levels.Count -ne 2) { throw "Not at once: $($case[0])" }
+    }
+  }
+  [void][W]::SystemParametersInfo(0x1043, 0, [IntPtr]1, 0)
+  "MEMORY hovering: CPU $([int]((Get-Process -Id $app.Id).TotalProcessorTime.TotalMilliseconds - $cpu)) ms for 16 moves"
+  'OK: hovering is soft'
 
   # The finished game is the last row.
   ClickPanel 100 438
