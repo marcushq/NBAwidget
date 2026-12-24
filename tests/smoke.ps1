@@ -370,11 +370,12 @@ try {
   $taskbar = [W]::FindWindow('Shell_TrayWnd', [NullString]::Value); $b = Rect $taskbar
   $before = Text (Rect (Find $widget))
   foreach ($kind in 'above', 'inside') {
-    $other = [System.Windows.Forms.Form]@{ FormBorderStyle = 'None'; StartPosition = 'Manual'; ShowInTaskbar = $false; TopMost = $true; BackColor = 'Green'
-      Bounds = [System.Drawing.Rectangle]::new($b.Left, $b.Top + 4, 120, 40) }
+    $other = [System.Windows.Forms.Form]@{ FormBorderStyle = 'None'; StartPosition = 'Manual'; ShowInTaskbar = $false; TopMost = $true; BackColor = 'Green' }
     $other.Show()
     if ($kind -eq 'inside') { [void][W]::SetParent($other.Handle, $taskbar); [void][W]::MoveWindow($other.Handle, 0, 4, 120, 40, $true) }
+    else { [void][W]::MoveWindow($other.Handle, $b.Left, $b.Top + 4, 120, 40, $true) }
     [System.Windows.Forms.Application]::DoEvents()
+    "Other:   $kind the taskbar at $(Text (Rect $other.Handle))"
     WaitFor "the widget makes room for a program $kind the taskbar" {
       [System.Windows.Forms.Application]::DoEvents(); (Rect (Find $widget)).Left -ge (Rect $other.Handle).Right }
     Shot "beside$kind"
