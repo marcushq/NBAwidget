@@ -1047,7 +1047,7 @@ impl Pen<'_> {
                 self.fill(PADDING + 2.0, y, INNER - 4.0, ROW, BUTTON_RADIUS, HOVER);
             }
             self.text(&(index + 1).to_string(), &self.fonts.small, SOFT, PADDING + 3.0, y, 17.0, ROW, 2);
-            self.logo(row.team.logo_url(true).as_deref(), &row.team.abbreviation, true, PADDING + 23.0, y + 8.0);
+            self.logo(row.team.logo_url(true).as_deref(), &row.team.abbreviation, false, PADDING + 22.0, y + 8.0);
             let room = WINS - self.width(&row.record, &self.fonts.regular) - 2.0 - NAME - if followed { 18.0 } else { 0.0 };
             let name = row.team.display_name();
             // Slightly smaller than other text, so that even "Minnesota Timberwolves" fits.

@@ -378,7 +378,7 @@ try {
   [void][W]::SetCursorPos($empty[0], $empty[1])
   Gaps 'scheduled'
   Shot 'widgetnext'
-  $at = if ($gaps.Count -ge 5) { 1 } else { 0 } # after the logo, if there is room for one
+  $at = if (-not $public -and $gaps.Count -ge 5) { 1 } else { 0 } # after the logo, if there is room for one
   if ([Math]::Abs($gaps[$at] - $gaps[$at + 1]) -gt 2) { throw 'The @ is not in the middle' }
   'OK: the @ is in the middle'
   Keys 'p'
