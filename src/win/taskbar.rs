@@ -1,6 +1,7 @@
 use super::util::wide;
 use std::ptr::{null, null_mut};
 use windows_sys::Win32::Foundation::*;
+use windows_sys::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
 use windows_sys::Win32::Graphics::Gdi::*;
 use windows_sys::Win32::UI::HiDpi::{GetDpiForSystem, GetDpiForWindow};
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
@@ -42,6 +43,61 @@ fn monitor_info(window: HWND) -> Option<MONITORINFO> {
 
 pub fn primary_monitor() -> Option<MONITORINFO> {
     monitor_info(null_mut())
+}
+
+/// Left and right edges of what other programs show on the taskbar, such as system monitors. They are not among
+/// its buttons, but have windows of their own, above the taskbar or inside it.
+pub fn other_programs(bar: &RECT) -> Vec<(i32, i32)> {
+    struct Search {
+        bar: RECT,
+        inside: bool,
+        explorer: u32,
+        found: Vec<(i32, i32)>,
+    }
+    unsafe extern "system" fn look(window: HWND, search: LPARAM) -> BOOL {
+        unsafe {
+            // SAFETY: the caller below passes a search that outlives the call.
+            let search = &mut *(search as *mut Search);
+            let (r, bar) = (window_rect(window), &search.bar);
+            let (width, height, middle) = (r.right - r.left, r.bottom - r.top, (r.top + r.bottom) / 2);
+            // Anything wider is a see-through cover that says nothing about where its content is.
+            let fits = width >= 8 && width < (bar.right - bar.left) / 2 && height >= 8 && height <= (bar.bottom - bar.top) * 5 / 4
+                && middle > bar.top && middle < bar.bottom && r.right > bar.left && r.left < bar.right;
+            if !fits || IsWindowVisible(window) == 0 {
+                return 1;
+            }
+            let mut owner = 0;
+            GetWindowThreadProcessId(window, &mut owner);
+            let mut class = [0u16; 64];
+            let length = GetClassNameW(window, class.as_mut_ptr(), class.len() as i32).max(0) as usize;
+            let class = String::from_utf16_lossy(&class[..length]);
+            let theirs = if owner == std::process::id() || class == "tooltips_class32" {
+                false
+            } else if search.inside {
+                // Some run within Explorer; its own windows have other classes.
+                owner != search.explorer || class.starts_with("WindowsForms10") || class.starts_with("HwndWrapper")
+            } else {
+                let mut cloaked = 0u32;
+                DwmGetWindowAttribute(window, DWMWA_CLOAKED as u32, (&raw mut cloaked).cast(), 4);
+                owner != search.explorer && cloaked == 0 && GetWindowLongW(window, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST != 0
+            };
+            if theirs {
+                search.found.push((r.left, r.right));
+            }
+        }
+        1
+    }
+    let taskbar = find();
+    let mut search = Search { bar: *bar, inside: false, explorer: 0, found: vec![] };
+    unsafe {
+        GetWindowThreadProcessId(taskbar, &mut search.explorer);
+        EnumWindows(Some(look), &raw mut search as LPARAM);
+        if !taskbar.is_null() {
+            search.inside = true;
+            EnumChildWindows(taskbar, Some(look), &raw mut search as LPARAM);
+        }
+    }
+    search.found
 }
 
 /// None when the widget should be hidden.

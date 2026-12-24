@@ -61,6 +61,8 @@ pub struct Shell {
     under_mouse: bool,
     hover: Hover<()>,
     buttons: Buttons,
+    /// Edges of what other programs show on the taskbar.
+    others: Buttons,
     /// When and for which taskbar they were asked for.
     buttons_requested: Option<(Instant, i32)>,
 }
@@ -116,6 +118,7 @@ pub fn run() {
             under_mouse: false,
             hover: Hover::new(),
             buttons: vec![],
+            others: vec![],
             buttons_requested: None,
         };
         let jobs = worker::start(Poster(window as isize));
@@ -178,7 +181,10 @@ impl Shell {
     /// True if the widget must be placed again.
     pub fn handle(&mut self, event: ShellEvent, _: &Sender<Job>) -> bool {
         match event {
-            ShellEvent::PlaceTimer => self.match_taskbar(),
+            ShellEvent::PlaceTimer => {
+                self.others = taskbar::slot().map_or(vec![], |slot| taskbar::other_programs(&slot.bar));
+                self.match_taskbar();
+            }
             ShellEvent::ForegroundChanged => unsafe {
                 SetTimer(self.window, BUTTONS_TIMER, BUTTONS_MS, None);
             },
@@ -232,12 +238,15 @@ impl Shell {
             let poster = Poster(self.window as isize);
             let _ = jobs.send(Job::Run(Box::new(move || {
                 buttons::start();
-                poster.post(Event::Shell(ShellEvent::Buttons(buttons::find().unwrap_or_default())));
+                // Without an answer, the places known so far are the best guess.
+                if let Some(buttons) = buttons::find() {
+                    poster.post(Event::Shell(ShellEvent::Buttons(buttons)));
+                }
             })));
         }
         let at_left = widget.settings.side == Side::Left;
         // On a full taskbar covering something is unavoidable; stay where the user wants it.
-        let room = room::find(&self.buttons, slot.bar.left, slot.right, at_left, (Detail::MINIMUM * slot.scale) as i32);
+        let room = room::find(&[&self.buttons[..], &self.others].concat(), slot.bar.left, slot.right, at_left, (Detail::MINIMUM * slot.scale) as i32);
         let detail = room.map_or(Detail::ScoreOnly, |(from, to)| Detail::for_width((to - from) as f32 / slot.scale));
         let (room_left, room_right) = room.unwrap_or((slot.bar.left, slot.right));
         self.hover.advance(self.under_mouse.then_some(()), Instant::now(), animations_on());

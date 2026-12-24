@@ -13,6 +13,8 @@ public static class W {
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowText(IntPtr h, System.Text.StringBuilder s, int n);
   [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+  [DllImport("user32.dll")] public static extern IntPtr SetParent(IntPtr child, IntPtr parent);
+  [DllImport("user32.dll")] public static extern bool MoveWindow(IntPtr h, int x, int y, int w, int height, bool repaint);
   [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
   [DllImport("user32.dll")] public static extern bool SystemParametersInfo(uint action, uint number, IntPtr value, uint flags);
   [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
@@ -363,6 +365,22 @@ try {
   WaitFor 'P shows the followed team again' { (Title $widget) -like 'IND *' }
   ClickPanel 100 346
   Start-Sleep 1
+
+  # Another program's window on the taskbar, above it or inside it, is not covered.
+  $taskbar = [W]::FindWindow('Shell_TrayWnd', [NullString]::Value); $b = Rect $taskbar
+  $before = Text (Rect (Find $widget))
+  foreach ($kind in 'above', 'inside') {
+    $other = [System.Windows.Forms.Form]@{ FormBorderStyle = 'None'; StartPosition = 'Manual'; ShowInTaskbar = $false; TopMost = $true; BackColor = 'Green'
+      Bounds = [System.Drawing.Rectangle]::new($b.Left, $b.Top + 4, 120, 40) }
+    $other.Show()
+    if ($kind -eq 'inside') { [void][W]::SetParent($other.Handle, $taskbar); [void][W]::MoveWindow($other.Handle, 0, 4, 120, 40, $true) }
+    [System.Windows.Forms.Application]::DoEvents()
+    WaitFor "the widget makes room for a program $kind the taskbar" {
+      [System.Windows.Forms.Application]::DoEvents(); (Rect (Find $widget)).Left -ge (Rect $other.Handle).Right }
+    Shot "beside$kind"
+    $other.Close(); [System.Windows.Forms.Application]::DoEvents()
+    WaitFor 'the widget returns' { (Text (Rect (Find $widget))) -eq $before }
+  }
 
   # The finished game is the last row.
   ClickPanel 100 438
